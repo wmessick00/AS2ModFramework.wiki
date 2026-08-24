@@ -36,12 +36,12 @@ private void DrawPanel(Rect body)
 
 ## Every path out needs the EndScroll
 
-IMGUI keeps one clip stack for the whole process, so `AS2Ui` can hold only one scroll view open
-however many mods draw. Each mod draws from its own `OnGUI`, and Unity calls those in a fixed order
-inside one frame.
+IMGUI keeps one clip stack for the whole process, so `AS2Ui` can hold one scroll view open however
+many mods draw. Each mod draws from its own `OnGUI`, and Unity calls those in a fixed order inside
+one frame.
 
 A mod whose `OnGUI` returns between `BeginScroll` and `EndScroll` leaves a view open that nothing
-closes. It needs no exception to do it — an early `return` on some branch is enough.
+closes. No exception needed — an early `return` on some branch is enough.
 
 ```csharp
 Rect content = AS2Ui.BeginScroll(body, ref _scroll, height);
@@ -55,12 +55,15 @@ if (_items.Length == 0)
 
 ## The view has one owner
 
-That used to cost every other mod its scrolling. The bookkeeping was one global depth counter, and a
-`BeginScroll` arriving while the counter stood was read as nesting and refused a scroll view of its
-own. The self-heal only ran when the frame number moved on, so a mod that leaked at the top of every
-frame re-leaked before anybody else could heal it.
+That used to cost every other mod its scrolling:
 
-The view now has an owner: the calling assembly, which `BeginScroll` reads with
+- The bookkeeping was one global depth counter
+- A `BeginScroll` arriving while the counter stood was read as nesting, and refused a scroll view of
+  its own
+- The self-heal only ran when the frame number moved on
+- A mod leaking at the top of every frame re-leaked before anybody else could heal it
+
+The view has an owner now — the calling assembly, which `BeginScroll` reads with
 `Assembly.GetCallingAssembly()`.
 
 - A `BeginScroll` from a different assembly can only mean the owner never closed its view. The

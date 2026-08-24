@@ -9,8 +9,9 @@ public static IDisposable Lock()
 ## Why it is needed
 
 The selector screens are EZGUI and read `UnityEngine.Input` directly. A mod drawing an overlay has
-to call `UIManager.LockInput()` or clicks go straight through to the list underneath. Consuming
-IMGUI events does not help.
+to call `UIManager.LockInput()` or clicks go straight through to the list underneath.
+
+Consuming IMGUI events does not help.
 
 ## Using it
 
@@ -28,20 +29,24 @@ private void Close()
 }
 ```
 
-`Lock` never returns null and never throws. If the UI manager is missing, the handle is simply
-inert. `Dispose` is safe to call twice.
+- Never returns null, never throws
+- Handle is inert if the UI manager is missing
+- `Dispose` is safe to call twice
 
 ## It belongs to a UIManager instance
 
 `UIManager.LockInput()` and `UnlockInput()` are a counter, so several mods holding the lock at once
 already compose correctly — provided each one releases exactly the manager it locked.
 
-That proviso is the whole reason `AS2Input` exists. The counter lives on the `UIManager` **instance**,
-not on a static. If the scene changes while a panel is open, the old manager and its count are gone,
-and unlocking the *new* one decrements a counter this mod never incremented. Every other mod's lock
-is then silently released.
+That proviso is the whole reason `AS2Input` exists. The counter lives on the `UIManager` instance,
+not on a static:
 
-The handle returned by `Lock` captures the exact manager it locked and releases that one or nothing.
+- The scene changes while a panel is open
+- The old manager and its count are gone
+- Unlocking the new one decrements a counter this mod never incremented
+- Every other mod's lock is silently released
+
+The handle from `Lock` captures the exact manager it locked, and releases that one or nothing.
 
 Do not call `UIManager.LockInput()` yourself. Use `AS2Input.Lock()`.
 

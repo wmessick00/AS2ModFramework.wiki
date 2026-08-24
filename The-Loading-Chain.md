@@ -31,23 +31,26 @@ Two independent reasons, either of which alone would be enough.
 | Doorstop 4.5.0, in the BepInEx zip, not installed | `Doorstop.Entrypoint:Start` |
 | `BepInEx.Preloader.dll` 5.4.23.5 | **only** `Doorstop.Entrypoint.Start()`. There is no `Main` |
 
-Pointing the patch's doorstop straight at `BepInEx.Preloader.dll` therefore does nothing at all, and
-does it silently.
+Point the patch's doorstop straight at `BepInEx.Preloader.dll` and nothing happens at all, silently.
 
-Verified two ways: by reading `BepInEx.Preloader/Entrypoint.cs` on the `v5-lts` branch, and by
-finding the literal `*:Main` inside the installed `winhttp.dll`.
+Verified two ways:
+
+- read `BepInEx.Preloader/Entrypoint.cs` on the `v5-lts` branch
+- found the literal `*:Main` inside the installed `winhttp.dll`
 
 ### 2. Installing BepInEx normally is worse than a shim
 
 BepInEx's installer writes `winhttp.dll` and `doorstop_config.ini` into the game root. Both are in
-the community patch's update payload, so the next patch update reverts them.
+the community patch's update payload.
 
-BepInEx then stops loading entirely, and no code of ours is left running in-process to notice or
-repair it. The failure is silent and permanent until someone reinstalls by hand.
+- Next patch update reverts them
+- BepInEx stops loading entirely
+- No code of ours is left running in-process to notice or repair it
+- Silent and permanent until somebody reinstalls by hand
 
-The bootstrap leaves `winhttp.dll` completely alone. On the preferred launch-option install it does
-not touch `doorstop_config.ini` either, so no file the community patch owns is modified at all. On
-the fallback install it contests exactly one key.
+The bootstrap leaves `winhttp.dll` alone. On the launch-option install it does not touch
+`doorstop_config.ini` either, so no file the patch owns is modified at all. On the fallback install
+it contests exactly one key.
 
 ## The environment variables
 
@@ -101,25 +104,30 @@ launch.
 Only on the ini install. The launch-option install returns long before reaching any of it.
 
 The read and the write share one `FileStream` opened with `FileShare.None`, so a competing writer
-gets a sharing violation instead of an interleave. Read, close, then write back would let whatever
-the other writer put there be lost, or let the two land together and leave a file that is neither
-version — and this is the file that decides whether any mod loads at all.
+gets a sharing violation instead of an interleave.
 
-When the bootstrap is the one locked out, it retries **3 times, 50 ms apart**, then leaves the file
-for the next launch and says so in `bootstrap.log`. The wait is short on purpose: this runs before
-Unity starts, so it is time the player spends looking at nothing.
+Read, close, then write back and one of two things happens:
 
-The new content is written down before the file is truncated, rather than after. Truncating first
-leaves a moment where `doorstop_config.ini` is empty on disk, and a machine that loses power inside
-that moment costs the player the mod loader and the patch's auto-updater together. The worst this
-ordering can leave behind is a fragment of a longer old file, which doorstop reads as one unknown
-key.
+- whatever the other writer put there is gone
+- the two land together and the file is neither version
 
-The bytes are unchanged for any file this touches: UTF-8 with no byte order mark, and
-`Environment.NewLine` between the lines.
+This is the file that decides whether any mod loads at all.
+
+Locked out, the bootstrap retries 3 times, 50 ms apart, then leaves the file for the next launch and
+says so in `bootstrap.log`. Short on purpose — this runs before Unity starts, so the wait is time the
+player spends looking at nothing.
+
+Content goes down before the truncate, not after. Truncating first leaves a moment where
+`doorstop_config.ini` is empty on disk, and a machine that loses power in it costs the player the mod
+loader and the patch auto-updater together. The worst this ordering leaves is a fragment of a longer
+old file, which doorstop reads as one unknown key.
+
+Bytes are unchanged for any file this touches — UTF-8, no byte order mark, `Environment.NewLine`
+between the lines.
 
 ## If a future patch ships Doorstop 4
 
-Doorstop 4 exposes `Doorstop.Entrypoint:Start` rather than `*:Main`, which is what BepInEx's preloader
-already wants. The bootstrap would then be unnecessary for reason 1, though reason 2 still stands:
-BepInEx's own installer would still overwrite files the patch owns.
+Doorstop 4 exposes `Doorstop.Entrypoint:Start` rather than `*:Main`, which is what BepInEx's
+preloader already wants. Reason 1 goes away.
+
+Reason 2 stands. BepInEx's own installer would still overwrite files the patch owns.
