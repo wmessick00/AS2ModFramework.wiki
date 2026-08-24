@@ -2,8 +2,9 @@
 
 Getting a mod onto Nexus Mods and working under Vortex.
 
-The obstacles are not the ones packaging guides prepare you for. The hard part is not the archive
-layout — it is that the install needs a Steam launch option no mod manager can set.
+The obstacles are not the ones packaging guides prepare you for. The archive layout is not the
+problem, and neither is the launch option. What blocks it today is that Audiosurf 2 has no Nexus
+page and no Vortex extension.
 
 Facts below were checked August 2026. Re-check them. Both platforms move.
 
@@ -31,22 +32,93 @@ Vortex deploys a mod by linking files from a staging folder into **one** directo
 
 1. **Two install roots.** `AS2ModLoader\` and `BepInEx\` are siblings in the game folder. A single
    `queryModPath` cannot cover both
-2. **An off-Nexus hard dependency.** The community patch is required and lives on ModDB. Vortex
-   resolves dependencies from Nexus, so it cannot fetch or check it
-3. **The Steam launch option.** This is the real blocker
+2. **An off-Nexus hard dependency.** The community patch is required and lives on
+   [audiosurf2.info](https://audiosurf2.info/download/windows). Vortex resolves dependencies from
+   Nexus, so it cannot fetch or check it
+3. **The doorstop target.** Routine, and the part most often got wrong
 
 ```
 --doorstop-target "<game>\AS2ModLoader\AS2.Bootstrap.dll"
 ```
 
-**Vortex cannot set Steam launch options.** No archive layout, FOMOD installer or extension changes
-that. It stays a manual step, and a wrong path here reports nothing — the game simply starts
-unmodded, which is the worst failure mode to hand a mod-manager user who reasonably assumes the
-manager did everything.
+Vortex cannot edit the **Steam** launch options field. It does not need to. A Vortex extension
+defines its own tools, and a tool takes arguments:
 
-The ini fallback is not a way out. `doorstop_config.ini` belongs to the community patch, so deploying
-over it puts Vortex in a fight with the patch updater. A managed deployment reverted on somebody
-else's schedule is worse than a manual step that stays put.
+```js
+{
+  id: 'audiosurf2-modded',
+  name: 'Audiosurf 2 (modded)',
+  executable: () => 'Audiosurf2.exe',
+  parameters: ['--doorstop-target', '<game>/AS2ModLoader/AS2.Bootstrap.dll'],
+  relative: true,
+}
+```
+
+The player sets that as the default launcher and Vortex's Play button uses it. Ten of the first
+forty extensions in `Nexus-Mods/vortex-games` already ship `parameters` this way — Blade and Sorcery
+carries two, one per VR runtime.
+
+This is the **script extender pattern**, and Nexus documents it officially in
+[Tool Setup: Script Extenders](https://wiki.nexusmods.com/index.php/Tool_Setup:_Script_Extenders).
+Every Skyrim and Fallout modder installs SKSE by hand, adds it as a tool, and sets it default. That
+is a larger ask than one launch option, and millions of people do it.
+
+The caveat that survives: a player who hits **Play in Steam** rather than launching through Vortex
+gets an unmodded game with no error. Real, and the same caveat SKSE already lives with — launching
+`SkyrimSE.exe` directly skips SKSE too. Say so on the description page and move on.
+
+The ini fallback is still not a way out. `doorstop_config.ini` belongs to the community patch, so
+deploying over it puts Vortex in a fight with the patch updater. A managed deployment reverted on
+somebody else's schedule is worse than a manual step that stays put.
+
+## Why other BepInEx games need none of this
+
+The launch option is not a BepInEx thing. It is a consequence of sharing a doorstop with another
+project.
+
+A normal BepInEx install is: extract into the game folder, run the game.
+
+- BepInEx drops `winhttp.dll` in the game root
+- Windows resolves a DLL from the application directory before `System32`, so the game loads it on
+  startup by itself
+- Doorstop reads its target out of `doorstop_config.ini`
+- No command-line arguments at all. The `--doorstop-*` flags exist only as overrides for that ini
+
+Audiosurf 2 cannot do that, because the community patch got there first. It already ships
+`winhttp.dll` and already owns the single `targetAssembly` slot.
+
+- Ship our own `winhttp.dll` — replaces the patch's Doorstop 3.4.1 with 4.5.0, different entry
+  point, patch breaks
+- Overwrite `doorstop_config.ini` — the next patch update reverts it, silently and permanently
+
+So the bootstrap does neither, and points the patch's existing doorstop at itself with the CLI
+override instead. See [The Loading Chain](The-Loading-Chain).
+
+That is also why Vortex handles other BepInEx games without complaint: one deploy root,
+`BepInEx\plugins\`, and nothing to fight over. Subnautica and Subnautica: Below Zero both have
+official Vortex extensions and both run BepInEx.
+
+## Thunderstore does not hit this at all
+
+Not because the packaging differs. Because the Thunderstore managers **launch the game themselves**.
+
+r2modman and Thunderstore Mod Manager keep a per-profile folder and start the game with arguments
+pointing at it — the same mechanism this framework uses:
+
+```
+--doorstop-enable true --doorstop-target "<profile>/BepInEx/core/BepInEx.Preloader.dll"
+```
+
+They need that for profile switching anyway, so setting a doorstop target is free.
+
+| | Sets launch arguments? | Because |
+| --- | --- | --- |
+| r2modman, Thunderstore Mod Manager | yes | it owns the launch, and profiles require it |
+| Vortex | through a tool entry | it links files and steps back, so the player picks the launcher |
+
+**Watch the argument spelling if you package for Thunderstore.** The managers assume Doorstop 4 and
+emit `--doorstop-target-assembly`. The community patch ships 3.4.1, which wants `--doorstop-target`.
+Confirm which one the manager writes before assuming a stock package works unmodified.
 
 ## The two packages
 
