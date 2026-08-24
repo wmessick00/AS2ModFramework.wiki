@@ -23,13 +23,30 @@ Carried by `AS2GameEvents.RideScored`.
 | Property | Type | Meaning |
 | --- | --- | --- |
 | `Song` | `SongInfo` | The song that was played |
-| `Score` | `int` | Final score |
-| `GreysHit` | `int` | Grey blocks hit |
-| `ColorsHit` | `int` | Coloured blocks hit |
-| `NumJumps` | `int` | Jumps taken |
-| `TotalTrickPoints` | `int` | Points from tricks |
-| `SongSeconds` | `float` | Song length in seconds |
+| `Score` | `int` | Final score, as the game sent it to the leaderboard |
+| `GreysHit` | `int` | Grey blocks hit, or **-1** when the game did not report it |
+| `ColorsHit` | `int` | Coloured blocks collected, or **-1** when the game did not report it |
+| `NumJumps` | `int` | Jumps taken, or **-1** when the game did not report it |
+| `TotalTrickPoints` | `int` | Points from tricks, or **-1** when the game did not report it |
+| `SongSeconds` | `float` | Ride length in seconds, or **0** when the game did not report it |
 | `ScoredByMode` | `bool` | True when a mode script finalised the score itself |
+
+Five of those carry a sentinel rather than a zero, because 0 is a legitimate value for every one of
+them. Check for `-1` before you record or average them.
+
+## When the score exists
+
+`Game.OnSongEnded` does four things, in this order:
+
+| Step | What | Score exists? |
+| --- | --- | --- |
+| 1 | broadcast `RequestFinalScoring` | No |
+| 2 | `ScorecardFinal.FinalizeScore` | From here |
+| 3 | broadcast `EndCleanup` | Yes — this is `RideEnded`, and it carries no result |
+| 4 | broadcast `SendingRideScore` | Yes — this is `RideScored`, and it carries the score |
+
+That is why `RideScored` is the only event with a `RideResult` on it. A mod that reads a scorecard at
+step 1 reads a stale one.
 
 `ScoredByMode` matters when you compare rides. Custom modes scoring themselves is a designed game
 feature — the game gives Lua `SetLocalScore` and `SetGlobalScore` and keeps a
