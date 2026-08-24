@@ -5,7 +5,7 @@ Everything AS2.ModApi exposes to a mod, with the page that covers it.
 ## Events
 
 - [AS2Events](AS2Events) — 5 events raised straight from a Harmony patch on the game's own methods
-- [AS2GameEvents](AS2GameEvents) — 28 events bridged off the game's own message bus
+- [AS2GameEvents](AS2GameEvents) — 26 events bridged off the game's own message bus
 - [RideResult and SongInfo](RideResult-and-SongInfo) — the two payload structs, plus `SelectorKind`
 
 ## UI
