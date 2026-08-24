@@ -1,11 +1,11 @@
 # AS2Events
 
-Five events raised straight from a Harmony patch on the game's own methods, so they fire exactly
-when the thing happens and cost nothing when it does not.
+Five events raised straight from a Harmony patch on the game's own methods. They fire when the
+thing happens and cost nothing when it does not.
 
-The game broadcasts almost nothing about its own state. Before this existed every mod polled
-`FindObjectOfType` every few frames and reached into private fields by reflection to find out what
-the player had selected.
+The game broadcasts almost nothing about its own state. Before this, every mod polled
+`FindObjectOfType` every few frames and reflected into private fields to find out what the player
+had selected.
 
 ## Subscribing
 
@@ -14,11 +14,9 @@ AS2Events.SelectorOpened   += kind => Logger.LogInfo(kind + " selector opened");
 AS2Events.SelectionChanged += (kind, key) => Logger.LogInfo("now on " + key);
 ```
 
-Subscribe and unsubscribe from any thread. Handlers run on the thread that raised the event, which
-is the game thread for all five.
-
-An exception thrown by one handler is logged and swallowed, so a mod that throws breaks only
-itself.
+- Subscribe and unsubscribe from any thread
+- Handlers run on the thread that raised, which is the game thread for all five
+- A handler that throws is logged and swallowed, so a mod that throws breaks only itself
 
 ## The events
 
@@ -41,28 +39,33 @@ The player highlighted a different entry. The string is the storage key, already
 
 ### LuaStateCreated
 
-A Lua state was created, before the game registered its own API into it and before the skin or
-mode script ran. This is the moment to add globals of your own.
+A Lua state was created, before the game registered its own API into it and before the script ran.
+The moment to add globals of your own.
 
-`kind` is the game's own label, verified at runtime to be `"Skin"` or `"Mod"`.
+`kind` is the game's own label — verified at runtime to be `"Skin"` or `"Mod"`.
 
-Every Lua state in the game comes through here. That is why this one event replaces both of the
-game's `LuaSkinFunctionsRegistered` and `LuaModFunctionsRegistered` messages, and the reflection
-into the private `LuaMods.lua` field that reading the mode state used to need.
+Every Lua state comes through here, so this one event replaces three older approaches:
+
+- `Messenger.AddListener("LuaSkinFunctionsRegistered", ...)` — skin states only
+- `Messenger.AddListener("LuaModFunctionsRegistered", ...)` — mode states only
+- reflection into the private `LuaMods.lua` field — breaks silently if the patch renames it
 
 ```csharp
 AS2Events.LuaStateCreated += (lua, kind) =>
     lua.RegisterFunction("MyGlobal", this, GetType().GetMethod("MyGlobal"));
 ```
 
-**The code that will run in this state is not yours and is not trusted.** Skins and modes are
-Steam Workshop downloads — a player subscribes, and someone else's Lua runs.
+The code that will run in this state is not yours and is not trusted. Skins and modes are Steam
+Workshop downloads — a player subscribes, and someone else's Lua runs.
 
-The game knows this. The state handed to you has already been sandboxed: `LuaSandbox.NewLua` calls
-`SecureLuaFunctions`, `Sandboxify` and `LoadSafeTypes` before returning. Between them those nil out
-`package`, `io`, `require`, `module`, `os.execute`, `os.exit`, `os.getenv`, `os.remove`,
-`os.rename`, and the two that matter most, `luanet` and `load_assembly`, which are LuaInterface's
-bridge to the CLR. Reachable types are then narrowed to a whitelist of about forty.
+The game knows that. The state handed to you is already sandboxed. `LuaSandbox.NewLua` calls
+`SecureLuaFunctions`, `Sandboxify` and `LoadSafeTypes` before returning, which between them nil out:
+
+- `package`, `io`, `require`, `module`
+- `os.execute`, `os.exit`, `os.getenv`, `os.remove`, `os.rename`
+- `luanet` and `load_assembly` — LuaInterface's bridge to the CLR, and the two that matter most
+
+Reachable types are then narrowed to a whitelist of about forty.
 
 `RegisterFunction` does not consult that whitelist. Anything you register lands on the far side of
 it, callable by every Workshop skin the player has ever subscribed to. So:
@@ -73,16 +76,19 @@ it, callable by every Workshop skin the player has ever subscribed to. So:
   and the signature guarantees you nothing
 - Keep what you expose to data your own mod owns, and keep it read-mostly
 
-The `Lua` handed to you belongs to the game and is disposed on `LuaController.OnDisable`. Expect
-several states per song, and make injection idempotent and cheap. Retaining the reference past the
-event means holding a live interpreter, including — on a `"Mod"` state — the scoring functions the
-game registers into it moments later.
+The `Lua` belongs to the game and is disposed on `LuaController.OnDisable`. Expect several states
+per song, so make injection idempotent and cheap.
+
+Retaining the reference past the event means holding a live interpreter — on a `"Mod"` state, that
+includes the scoring functions the game registers into it moments later.
 
 ### SettingsDialogToggled
 
-The game's own settings dialog opened or closed. Use it to put a mod's entry point inside the
-settings menu rather than floating it over the game. `AS2Ui.EntryButtonRect` is the spot the dialog
-leaves free for one. See [The Settings Dialog](The-Settings-Dialog).
+The game's own settings dialog opened or closed.
+
+Use it to put a mod's entry point inside the settings menu rather than floating it over the game.
+`AS2Ui.EntryButtonRect` is the spot the dialog leaves free — see
+[The Settings Dialog](The-Settings-Dialog).
 
 ## Current state
 
@@ -99,8 +105,7 @@ the new value after one of those fires.
 
 ## Unsubscribing
 
-Each event takes its handler list at the moment it starts raising. A `-=` that lands during a raise
-can still see one more call.
+Each event takes its handler list at the moment it starts raising. A `-=` landing during a raise can
+still see one more call.
 
-Make a handler that unsubscribes itself tolerate that extra call rather than assume it cannot
-happen.
+Make a handler that unsubscribes itself tolerate that extra call. Do not assume it cannot happen.

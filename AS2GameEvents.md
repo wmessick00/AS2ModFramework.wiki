@@ -16,7 +16,7 @@ AS2GameEvents.LuaSkinError += message => Logger.LogWarning("skin error: " + mess
 ```
 
 Subscribe from `Awake`, on the main thread. The first `+=` is what attaches the framework to the
-underlying broadcast — each event wires its own bus listener on first subscription and not before.
+broadcast. Each event wires its own bus listener on first subscription and not before.
 
 ## Three things to know first
 
@@ -37,9 +37,8 @@ underlying broadcast — each event wires its own bus listener on first subscrip
 | `Paused` | `Action` | The pause menu came up |
 | `Resumed` | `Action` | The player left the pause menu and the ride continues |
 
-`RideEnded` carries no score on purpose. It maps to the game's `EndCleanup` broadcast, which fires
-after the scorecard is finalised but before the score is sent. A mod that wants the number uses
-`RideScored` rather than reaching for it here.
+`RideEnded` carries no score on purpose. It maps to `EndCleanup`, which fires after the scorecard is
+finalised but before the score is sent. Use `RideScored` for the number.
 
 `RideScored` is the one moment the whole scorecard is valid, so it is the moment to record a ride.
 It does not fire when the player quits a song early.
@@ -66,14 +65,19 @@ out".
 | `TrickDone` | `Action<int, int>` | A trick completed — the trick id, then the points it earned |
 
 `ScoreUpdated` comes from `ScoreManager.AddPoints`, which computes the new total and broadcasts it,
-so it matches the number on screen. It fires only while a ride is in progress.
+so it matches the number on screen. Fires only while a ride is in progress.
 
-`ScoreChanged` is almost certainly not what you want. The first argument is a change, not a total,
-and it is a *partial* feed: Flyups and TrickHUD broadcast it, `ScoreManager` listens to it, and
-`ScoreManager` also adds points from `OnTrafficCollected` and `OnAddPoints` without ever passing
-through here. Adding these up produces a number well below the real score. It is exposed because it
-says something the total does not — that a trick or a floater just scored — and not because it can
-be accumulated. The second argument is the player number, 1-based.
+`ScoreChanged` is almost certainly not what you want:
+
+- The first argument is a change, not a total
+- It is a partial feed. Flyups and TrickHUD broadcast it, `ScoreManager` listens to it, and
+  `ScoreManager` also adds points from `OnTrafficCollected` and `OnAddPoints` without passing
+  through here
+- Adding these up lands well below the real score
+- The second argument is the player number, 1-based
+
+Exposed because it says something the total does not — that a trick or a floater just scored. Not
+because it can be accumulated.
 
 ## Player
 
@@ -94,9 +98,9 @@ be accumulated. The second argument is the player number, 1-based.
 `TrafficCollected` fires once per collected block, which is often. Keep the handler cheap and
 allocate nothing in it.
 
-The `Vector3` is the one Unity type in any payload here, and it is present because it is a value
-type. A subscriber gets a copy of the position and can write nothing back through it, so it does
-not weaken the read-only rule the way a game object would.
+The `Vector3` is the one Unity type in any payload here, and only because it is a value type. A
+subscriber gets a copy and can write nothing back through it, so it does not weaken the read-only
+rule the way a game object would.
 
 ## Lua diagnostics
 
@@ -106,9 +110,9 @@ not weaken the read-only rule the way a game object would.
 | `LuaModError` | `Action<string>` | A mode script failed |
 | `LuaScriptPrint` | `Action<string>` | A skin or mode script printed text |
 
-The game raises `LuaSkinError` from `LuaController.LateUpdate`, so a skin that throws inside its own
-`Update` produces one of these per frame. Collapse repeats rather than recording each one. The same
-applies to `LuaModError`.
+`LuaSkinError` is raised from `LuaController.LateUpdate`, so a skin that throws inside its own
+`Update` produces one per frame. Collapse repeats rather than recording each one. Same for
+`LuaModError`.
 
 ## Shell
 
@@ -119,28 +123,32 @@ applies to `LuaModError`.
 | `MusicBrowserOpened` | `Action` | The player went to the browse music screen |
 | `GameShuttingDown` | `Action` | The game is closing down gracefully |
 
-`SkinChanged` is not the same as `AS2Events.SelectionChanged`. That one fires as the player moves
-the highlight in the selector; this one fires when the game actually adopts a skin, including when
-something other than the selector sets it. Neither `SkinChanged` nor `ModeChanged` carries a
-payload — read the new value with `AS2Events.CurrentKey`.
+`SkinChanged` is not `AS2Events.SelectionChanged`:
 
-`MusicBrowserOpened` fires before the list is built, which makes it the moment to refresh anything
-the browse screen reads off disk.
+- `SelectionChanged` — fires as the player moves the highlight in the selector
+- `SkinChanged` — fires when the game adopts a skin, including from outside the selector
 
-`GameShuttingDown` is a last chance to flush. Do not rely on it alone: `OnApplicationQuit` and
+Neither `SkinChanged` nor `ModeChanged` carries a payload. Read the new value with
+`AS2Events.CurrentKey`.
+
+`MusicBrowserOpened` fires before the list is built, so it is the moment to refresh anything the
+browse screen reads off disk.
+
+`GameShuttingDown` is a last chance to flush. Do not rely on it alone — `OnApplicationQuit` and
 `OnDestroy` are the ones that always run.
 
 ## Where these come from
 
-`MessengerBridge` listens on the game's own `Messenger` and re-raises what it hears as the events
-above. It is `internal`, so a mod cannot reach it.
+`MessengerBridge` listens on the game's own `Messenger` and re-raises what it hears. It is
+`internal`, so a mod cannot reach it.
 
-Two consequences follow.
+Two consequences.
 
-The bridge attaches lazily. Each event's `add` accessor calls its own `Ensure...` method, so no bus
+**It attaches lazily.** Each event's `add` accessor calls its own `Ensure...` method, so no bus
 listener is registered until a mod subscribes. A game with no mods pays nothing.
 
-The bridge cannot be extended from outside. No public API in the game takes a message name, so a mod
-cannot register a new message through the bridge. A mod that needs a message the framework does not
-carry can call `Messenger.AddListener` itself — the game's class is public — or add the event here,
-which is what [Adding a Hook](Adding-a-Hook) covers.
+**It cannot be extended from outside.** No public API in the game takes a message name, so a mod
+cannot register a new message through the bridge. Two ways round it:
+
+- call `Messenger.AddListener` yourself — the game's class is public
+- add the event to the framework — see [Adding a Hook](Adding-a-Hook)

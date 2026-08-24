@@ -60,24 +60,27 @@ mods/<steamid>/<name>        Steam Workshop mode
 A Workshop container is told apart from a real target by an all-digits folder name **and** the
 absence of the schema file.
 
-The digits test alone was not enough. A plain local skin named with digits — `skins/2024`, `mods/7`
-— matched it, so the code only looked *inside* the folder and never considered the folder itself. It
-was silently skipped, with no warning.
+The digits test alone was not enough:
 
-A real Workshop container never carries the schema file directly; only the items inside it do. So a
-digit-named folder that ships the file itself is treated as a target.
+- A plain local skin named with digits matched it — `skins/2024`, `mods/7`
+- The code then only looked inside the folder and never considered the folder itself
+- Silently skipped, no warning
+
+A real Workshop container never carries the schema file directly. Only the items inside it do. So a
+digit-named folder that ships the file itself is a target.
 
 ## Key casing is not stable
 
-The game reports the same skin as `skins/rainbowdrive` or `skins/Rainbowdrive` depending on how you
-got there. Browsing the selector yields one spelling, and the same skin reports the other once a song
-is set up.
+The game reports the same skin two ways, depending on how you got there:
 
-It only *looks* harmless, because Windows paths are case-insensitive and the one dictionary that
-matters happens to use `OrdinalIgnoreCase`.
+- Browsing the selector — `skins/rainbowdrive`
+- Once a song is set up — `skins/Rainbowdrive`
+
+It only looks harmless. Windows paths are case-insensitive, and the one dictionary that matters
+happens to use `OrdinalIgnoreCase`.
 
 Keys reach mods' saved JSON, so two spellings of one skin is a bug waiting to strand somebody's
-settings. **Build every key through `Normalize`**, which resolves the real on-disk casing.
+settings. Build every key through `Normalize`, which resolves the real on-disk casing.
 
 ## What Normalize refuses
 
@@ -86,26 +89,28 @@ settings. **Build every key through `Normalize`**, which resolves the real on-di
   feeding the API a path it should not follow
 - An absolute path, for the same reason
 
-`FolderForKey` applies the same check in the other direction, on the way back in. The two guards are
-deliberately symmetric: `Normalize` is the method documented as *producing* a key, and a key does not
-stay here. It is handed to mods, written into their saved JSON, and combined with paths by code this
-API never sees.
+`FolderForKey` applies the same check in the other direction, on the way back in. Symmetric on
+purpose — `Normalize` is the method documented as producing a key, and a key does not stay here. It
+is handed to mods, written into their saved JSON, and combined with paths by code this API never
+sees.
 
 Every caller already treats null as "no target".
 
 ## A junction is refused, not followed
 
-Containment is settled by comparing the resolved path against the game root **as a string**, and that
-test cannot see a reparse point. `<game>\skins\Foo` reads as inside the install whether the folder is
-really there or is a junction to `D:\anything`, and `Directory.GetDirectories` and `File.Exists`
-follow it out either way. Creating a junction on Windows needs no elevation, so this is not an exotic
-case.
+Containment is settled by comparing the resolved path against the game root as a string. That test
+cannot see a reparse point.
 
-Every path component *below* the game root therefore also goes through a reparse point check, and a
-linked one is refused with a warning naming it.
+- `<game>\skins\Foo` reads as inside the install whether the folder is really there or is a junction
+  to `D:\anything`
+- `Directory.GetDirectories` and `File.Exists` follow it out either way
+- Creating a junction on Windows needs no elevation, so this is not exotic
 
-It is a reject rather than a resolve-and-re-check because resolving a reparse point to its target
-needs .NET 6 or P/Invoke, and this assembly is net35 with neither.
+So every path component below the game root goes through a reparse point check, and a linked one is
+refused with a warning naming it.
+
+A reject, not a resolve-and-re-check: resolving a reparse point to its target needs .NET 6 or
+P/Invoke, and this assembly is net35 with neither.
 
 The consequences are the trade-off, not oversights:
 
@@ -126,6 +131,8 @@ The consequences are the trade-off, not oversights:
 public static string GameRoot { get; }   // absolute path of the Audiosurf 2 install
 ```
 
-BepInEx has already resolved this from the process path by the time any plugin loads, so there is
-nothing to derive. Mods used to walk up from their own assembly location and fall back to the working
-directory, because they ran before Unity could be asked. That is no longer necessary.
+BepInEx has already resolved this from the process path by the time any plugin loads. Nothing to
+derive.
+
+Mods used to walk up from their own assembly location and fall back to the working directory,
+because they ran before Unity could be asked. No longer necessary.
