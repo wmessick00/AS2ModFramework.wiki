@@ -112,6 +112,42 @@ read-only, all valid after `EnsureStyles`.
 These are the game's own dialog chrome. Use them rather than picking your own, so two mods' panels
 do not disagree about what the game looks like.
 
+## Design-space constants
+
+The numbers were measured off the real settings dialog at 2560x1440, and they are expressed in that
+design space. `Unit` scales them to whatever the player is actually running.
+
+| Constant | Value | What it measures |
+| --- | --- | --- |
+| `DesignWidth` | 2560 | The space the numbers below are in |
+| `DesignHeight` | 1440 | Same |
+| `SideMargin` | 70 | Dialog edge to content |
+| `HeaderTop` | 44 | Dialog top to the title |
+| `TitleHeight` | 56 | Title line |
+| `SubtitleHeight` | 36 | Dim subtitle under it |
+| `HeaderGap` | 34 | Clear space below the header |
+| `LabelColumnRight` | 814 | Right edge of the label column |
+| `ControlColumnX` | 838 | Left edge of the control column |
+| `ControlColumnWidth` | 350 | Control column |
+| `ValueColumnX` | 1206 | Left edge of the value column |
+| `RowPitch` | 83 | One settings row to the next |
+| `FooterButtonHeight` | 60 | Footer button |
+| `FooterButtonBaseline` | 100 | Dialog bottom to the footer button's top |
+| `FooterGap` | 20 | Between footer buttons |
+| `ScrollGutter` | 44 | Scrollbar gutter |
+| `ScrollThumb` | 28 | Scrollbar thumb, square |
+| `TrackThickness` | 12 | Slider track |
+| `SliderHandleWidth` | 15 | Slider handle |
+| `SliderHandleHeight` | 44 | Slider handle |
+
+**Use `RowRects`, `Header`, `BodyRect` and `FooterButtonRect` rather than these numbers directly.**
+
+They were prose in a document before they were code, and every mod that wanted a vanilla-looking row
+copied them out of that table into its own drifting set of constants. They are public so that a mod
+doing something unusual is not stuck, not because reaching for them is the normal path.
+
+Where the measurements came from: [The Settings Dialog](The-Settings-Dialog).
+
 ## Apply a change on Layout, never on click
 
 IMGUI builds its layout on `EventType.Layout` and replays that structure for the input and Repaint
