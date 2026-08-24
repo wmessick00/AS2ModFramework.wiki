@@ -63,7 +63,9 @@ Call it from `ApplyAll`. The non-negotiables:
 - **`AccessTools` by name, never a `[HarmonyPatch]` attribute.** Attribute patching plus `PatchAll()`
   fails as a batch, so one renamed member kills every other patch. The `Patch` helper try-catches and
   logs the specific member instead
-- **`__0`, `__1` for arguments, not `__args`.** BepInEx 5 ships HarmonyX 2.9.0, which predates it
+- **`__0`, `__1` for arguments, not `__args`.** House style, not a version limit — HarmonyX added
+  `__args` in 2.8.0 and BepInEx 5 ships 2.9.0. `__0` names one parameter and gets a compile-time
+  type check, and `__args` boxes every argument into an `object[]` on every call
 - **Declare `__result` as its exact type**, never as `object`
 - **Postfixes must be `static`**, and referenced through `nameof()` so a rename is a compile error
 

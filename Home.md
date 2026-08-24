@@ -32,4 +32,4 @@ Installed as documented, the framework adds two folders and modifies no game fil
 nothing for a patch update to revert, and nothing of the community patch's that has been edited.
 
 [rel]: https://github.com/wmessick00/AS2ModFramework/releases/latest
-[patch]: https://www.moddb.com/mods/audiosurf-2-community-patch
+[patch]: https://audiosurf2.info/download/windows

@@ -101,4 +101,4 @@ Set that value explicitly. Do not restore a `doorstop_config.ini.*-backup` file:
 Restore that and the old loader is back in the slot.
 
 [rel]: https://github.com/wmessick00/AS2ModFramework/releases/latest
-[patch]: https://www.moddb.com/mods/audiosurf-2-community-patch
+[patch]: https://audiosurf2.info/download/windows
