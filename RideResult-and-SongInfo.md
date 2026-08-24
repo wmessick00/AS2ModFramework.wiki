@@ -3,18 +3,20 @@
 The two payload structs carried by [AS2GameEvents](AS2GameEvents), plus the `SelectorKind` enum
 that [AS2Events](AS2Events) uses.
 
-Both are structs with get-only properties rather than classes. There is no null to check and no
-setter to write, and an absent value is a default whose `Key` is null.
+Both are structs with get-only properties, not classes. No null to check, no setter to write. An
+absent value is a default whose `Key` is null.
 
 ## Why they are copies
 
-They keep the game events read-only in fact rather than by convention. The game's own song type is
-a reference type whose every member is a public mutable field, so handing one to a subscriber would
-hand it a writeable view of the game's state. A copy cannot be written back through.
+Two reasons, and the second is the one that matters.
 
-They also keep a community patch update from breaking the event. The framework resolves game
-members by name and tolerates one going missing. A game type in a public signature would instead
-cost a compile break in every downstream mod.
+**Read-only in fact, not by convention.** The game's own song type is a reference type whose every
+member is a public mutable field. Hand one to a subscriber and you hand out a writeable view of the
+game's state. A copy cannot be written back through.
+
+**A patch update cannot break the event.** The framework resolves game members by name and tolerates
+one going missing. A game type in a public signature costs a compile break in every downstream mod
+instead.
 
 ## RideResult
 
@@ -68,13 +70,16 @@ Carried by `AS2GameEvents.SongChanged` and `SongAboutToChange`, and held by `Rid
 | `Key` | `string` | `Identifier`, else `Path`, else null |
 | `Display` | `string` | `"Artist - Title"`, or whichever half exists, or the path |
 
-`Identifier` is derived by the game from the audio file's content — an MD5 of the bytes — so it
-survives a rename or a move, and two copies of one file share it. It is null when the path is
-neither a YouTube pseudo-path nor a file that still exists.
+`Identifier` is derived by the game from the audio file's content — an MD5 of the bytes. So it
+survives a rename or a move, and two copies of one file share it. Null when the path is neither a
+YouTube pseudo-path nor a file that still exists.
 
-`Key` is what to store a per-song record against. It falls back to `Path` so a song whose file has
-gone missing still groups with itself. It is null only when the framework knows nothing about the
-song at all, which a caller should treat as "do not record this ride".
+`Key` is what to store a per-song record against:
+
+- Falls back to `Path`, so a song whose file has gone missing still groups with itself
+- Null only when the framework knows nothing about the song at all
+
+Treat a null `Key` as "do not record this ride".
 
 ```csharp
 AS2GameEvents.RideScored += result =>

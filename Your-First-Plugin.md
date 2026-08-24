@@ -22,16 +22,15 @@ public sealed class YourMod : BaseUnityPlugin
 ```
 
 `[BepInDependency(ModApiPlugin.Id)]` is what makes BepInEx load AS2.ModApi first. Without it the
-load order is not defined, and the events may not exist yet when `Awake` runs.
+load order is undefined, and the events may not exist yet when `Awake` runs.
 
 Subscribe from `Awake`, on the main thread. For [AS2GameEvents](AS2GameEvents) the first `+=` is
-what attaches the framework to the game's underlying broadcast.
+what attaches the framework to the game's broadcast.
 
 ## The csproj
 
-There is no NuGet here by design. Every reference resolves out of the game's own
-`Audiosurf2_Data\Managed` folder, which keeps the build offline and matches exactly what the game
-will load.
+No NuGet, by design. Every reference resolves out of the game's own `Audiosurf2_Data\Managed`
+folder — keeps the build offline, and matches exactly what the game will load.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -67,8 +66,8 @@ will load.
 </Project>
 ```
 
-`<Private>false</Private>` on every reference stops the build copying those DLLs next to yours.
-The game already has them loaded, and a second copy in `BepInEx\plugins\` causes type identity
+`<Private>false</Private>` on every reference stops the build copying those DLLs next to yours. The
+game already has them loaded, and a second copy in `BepInEx\plugins\` causes type identity
 problems.
 
 Non-default Steam library:
@@ -91,8 +90,8 @@ Add a `Reference` with a `HintPath` under `$(ManagedDir)` and `<Private>false</P
 
 ## net35 only
 
-The game runs Unity 2017.4.40f1 on the legacy Mono backend, .NET 3.5 API level, CLR 2.0, x64.
-Anything added in .NET 4 is unavailable.
+Unity 2017.4.40f1, legacy Mono backend, .NET 3.5 API level, CLR 2.0, x64. Anything added in .NET 4
+is unavailable.
 
 | Not available | Use |
 | --- | --- |
@@ -101,7 +100,7 @@ Anything added in .NET 4 is unavailable.
 | `ValueTuple`, `(a, b)` syntax | A small struct or `KeyValuePair<K,V>` |
 
 `Action` with 0 arguments, `Action<T1,T2>`, `Func<>` and `HashSet<T>` live in **System.Core**, not
-mscorlib. Missing that reference is what `CS0305: Action<T> requires 1 type arguments` means.
+mscorlib. A missing reference there is what `CS0305: Action<T> requires 1 type arguments` means.
 
 ## Next
 

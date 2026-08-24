@@ -21,9 +21,10 @@ the archive is the one that was published:
 Get-FileHash .\AS2ModFramework-<version>.zip -Algorithm SHA256
 ```
 
-Compare that against the hash in the `.sha256` file and against the release notes. This is worth
-doing: the archive drops a DLL into a folder the game loads code from, so it should be the file
-the maintainer actually built.
+Compare against the hash in the `.sha256` file and against the release notes.
+
+Worth doing. The archive drops a DLL into a folder the game loads code from, so it should be the
+file the maintainer actually built.
 
 ## 2. Extract into the game folder
 
@@ -38,12 +39,15 @@ Right-click Audiosurf 2, Properties, General, Launch Options:
 --doorstop-target "C:\Program Files (x86)\Steam\steamapps\common\Audiosurf 2\AS2ModLoader\AS2.Bootstrap.dll"
 ```
 
-Swap in your own folder from step 2. It must be the full absolute path and it must stay quoted.
-A wrong path here reports nothing — the game just starts unmodded.
+Swap in your own folder from step 2.
+
+- Full absolute path
+- Stays quoted
+- A wrong path reports nothing. The game just starts unmodded
 
 Doorstop 3.4.1 accepts that flag, and a command-line value wins over the ini file. Installed this
-way the framework adds two folders and modifies no game file, so there is nothing for a patch
-update to revert.
+way the framework adds two folders and modifies no game file, so a patch update has nothing to
+revert.
 
 ## Confirming it worked
 
@@ -88,10 +92,13 @@ the key back to the community patch's own target:
 targetAssembly=Audiosurf2_Data\Updater\PatchUpdaterPreloader.dll
 ```
 
-Set that value explicitly rather than restoring a `doorstop_config.ini.*-backup` file. A game
-folder that has held more than one loader accumulates several, and they are named for when they
-were taken, not for what they hold. A backup called "pre-bepinex" may well carry a previous mod
-loader's target rather than the patch's, and restoring it puts that loader back in the slot.
+Set that value explicitly. Do not restore a `doorstop_config.ini.*-backup` file:
+
+- A game folder that has held more than one loader accumulates several
+- They are named for when they were taken, not for what they hold
+- A backup called "pre-bepinex" may carry a previous mod loader's target rather than the patch's
+
+Restore that and the old loader is back in the slot.
 
 [rel]: https://github.com/wmessick00/AS2ModFramework/releases/latest
 [patch]: https://www.moddb.com/mods/audiosurf-2-community-patch

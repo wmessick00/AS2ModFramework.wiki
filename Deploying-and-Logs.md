@@ -25,8 +25,8 @@ to the community patch and to a different Doorstop generation — see
 
 Starting `Audiosurf2.exe` directly, outside Steam, can trigger a license popup. Launch from Steam.
 
-Do not test on a copied game folder. Audiosurf 2 needs `steam_api.dll` and CSteamworks, so a copy
-outside the Steam library will not launch properly anyway.
+Do not test on a copied game folder either. Audiosurf 2 needs `steam_api.dll` and CSteamworks, so a
+copy outside the Steam library will not launch properly anyway.
 
 ## Say what to exercise
 

@@ -5,7 +5,7 @@ IMGUI drawing helpers in the game's own style, so a mod panel does not look bolt
 Every method here draws from an explicit `Rect`. None of it uses `GUILayout`, which sidesteps a
 whole class of IMGUI bug — see the last section.
 
-Needs `UnityEngine.IMGUIModule` and `UnityEngine.TextRenderingModule` referenced. See
+Needs `UnityEngine.IMGUIModule` and `UnityEngine.TextRenderingModule` referenced — see
 [Your First Plugin](Your-First-Plugin).
 
 ## Scale and frame
@@ -59,8 +59,8 @@ if (AS2Ui.Button(AS2Ui.FooterButtonRect(dialog, 200f, true), "Close"))
 | `Toggle` | `static bool Toggle(Rect r, bool value)` | The new value |
 | `Slider` | `static float Slider(Rect r, float value, float min, float max)` | The new value |
 
-The three `*Row` methods are the ones to reach for. Each draws a full settings row — label on the
-left, control in the middle, value on the right — laid out the way the game lays its own out.
+The three `*Row` methods are the ones to reach for. Each draws a full settings row, laid out the way
+the game lays its own out — label on the left, control in the middle, value on the right.
 
 `Toggle` and `Slider` are the bare controls, for when you are placing them yourself.
 
@@ -82,12 +82,12 @@ for (int i = 0; i < settings.Length; i++)
 | `LineHeight` | `static float LineHeight(GUIStyle style, float width)` |
 | `TextHeight` | `static float TextHeight(GUIStyle style, string text, float width)` |
 
-Call `EnsureStyles` once at the top of `OnGUI` before you touch a style. The styles are built from
+Call `EnsureStyles` once at the top of `OnGUI`, before you touch a style. The styles are built from
 the game's own font and cannot exist before Unity is up.
 
-Size a text block from `LineHeight` or `TextHeight` rather than from a fixed offset. A font size
-rounded to whole pixels will not scale exactly with the row at some resolution, and a description
-lands on top of a title when it does not.
+Size a text block from `LineHeight` or `TextHeight`, not from a fixed offset. A font size rounded to
+whole pixels will not scale exactly with the row at some resolution, and a description lands on top
+of a title when it does not.
 
 ## Styles
 
@@ -109,8 +109,8 @@ read-only, all valid after `EnsureStyles`.
 | `ButtonBgHover` | `0.45, 0.45, 0.45, 1` |
 | `ButtonBgDisabled` | `0.20, 0.20, 0.20, 1` |
 
-These are the game's own dialog chrome. Use them rather than picking your own, so two mods' panels
-do not disagree about what the game looks like.
+The game's own dialog chrome. Use them rather than picking your own, so two mods' panels do not
+disagree about what the game looks like.
 
 ## Design-space constants
 
@@ -143,8 +143,10 @@ design space. `Unit` scales them to whatever the player is actually running.
 **Use `RowRects`, `Header`, `BodyRect` and `FooterButtonRect` rather than these numbers directly.**
 
 They were prose in a document before they were code, and every mod that wanted a vanilla-looking row
-copied them out of that table into its own drifting set of constants. They are public so that a mod
-doing something unusual is not stuck, not because reaching for them is the normal path.
+copied them out of that table into its own drifting set of constants.
+
+Public so a mod doing something unusual is not stuck. Not because reaching for them is the normal
+path.
 
 Where the measurements came from: [The Settings Dialog](The-Settings-Dialog).
 
@@ -153,14 +155,15 @@ Where the measurements came from: [The Settings Dialog](The-Settings-Dialog).
 IMGUI builds its layout on `EventType.Layout` and replays that structure for the input and Repaint
 events of the same frame.
 
-Opening or closing a panel the instant a button reports a click changes how many layout groups
-exist. Repaint then replays a structure that no longer matches, and Unity throws
-`GUILayout: Mismatched LayoutGroup`.
+- Open or close a panel the instant a button reports a click
+- How many layout groups exist changes
+- Repaint replays a structure that no longer matches
+- Unity throws `GUILayout: Mismatched LayoutGroup`
 
 Two ways out:
 
-- Queue the change and apply it on the next Layout event
-- Draw from explicit rects and do not use `GUILayout` at all
+- queue the change and apply it on the next Layout event
+- draw from explicit rects and do not use `GUILayout` at all
 
 Everything on this page takes the second route. You need explicit rects anyway to line your columns
 up with the game's, and it removes the need to queue anything.

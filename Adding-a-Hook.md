@@ -2,9 +2,10 @@
 
 Never guess a signature. Dump the real one first.
 
-A Harmony patch against a method that does not exist fails silently or throws at patch time, and the
-community patch rewrites `Assembly-CSharp.dll` on every update. Get the real signature, then write
-the patch so a future rename degrades gracefully.
+A Harmony patch against a method that does not exist fails silently, or throws at patch time. And
+the community patch rewrites `Assembly-CSharp.dll` on every update.
+
+Get the real signature, then write the patch so a future rename degrades gracefully.
 
 ## 1. Check what is already known
 
@@ -85,23 +86,25 @@ internal static void RaiseYourThing(string arg)
 }
 ```
 
-Two rules, and both have cost real bugs.
+Two rules. Both have cost real bugs.
 
 **Copy the event field to a local before you look at it.** A multicast event field goes null on the
-last `-=`, and a mod may call `-=` from the callback of a web request or a file read. Reading the
-field twice — once for the null check, once for `GetInvocationList` — lets that removal land between
-the two reads and throws `NullReferenceException`. `Safe` does not cover it: `Safe` wraps the
-subscriber call, and this throws while building the list of subscribers to call. What is left is an
-uncaught exception in a Harmony postfix on the game thread.
+last `-=`, and a mod may call `-=` from a worker thread:
 
-The consequence is worth documenting on the event: a handler removed mid-raise can still get one more
-call.
+- Read the field twice — once to null-check, once for `GetInvocationList`
+- The removal lands between the two reads
+- `GetInvocationList` throws `NullReferenceException`
+- `Safe` does not cover it. `Safe` wraps the subscriber call, and this throws while building the
+  list of subscribers to call
+- What is left is an uncaught exception in a Harmony postfix, on the game thread
 
-**Wrap each subscriber in `Safe`, not the whole multicast.** One try-catch around the loop would let
-one mod's exception silently stop every later subscriber.
+Document the consequence on the event: a handler removed mid-raise can still get one more call.
 
-Document in the XML comment *when* it fires relative to game state — "before the script runs", "after
-the screen is enabled". That timing is the part callers cannot discover for themselves.
+**Wrap each subscriber in `Safe`, not the whole multicast.** One try-catch around the loop lets one
+mod's exception silently stop every later subscriber.
+
+Document in the XML comment when it fires relative to game state — "before the script runs", "after
+the screen is enabled". That timing is the part callers cannot work out for themselves.
 
 ## 5. Verify
 

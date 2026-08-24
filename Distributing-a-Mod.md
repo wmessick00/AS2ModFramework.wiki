@@ -1,10 +1,11 @@
 # Distributing a Mod
 
-Getting a mod onto Nexus Mods and working under Vortex. The obstacles are not the ones packaging
-guides prepare you for. The hard part is not the archive layout — it is that the install needs a
-Steam launch option no mod manager can set.
+Getting a mod onto Nexus Mods and working under Vortex.
 
-Facts below were checked in August 2026. Re-check them, because both platforms move.
+The obstacles are not the ones packaging guides prepare you for. The hard part is not the archive
+layout — it is that the install needs a Steam launch option no mod manager can set.
+
+Facts below were checked August 2026. Re-check them. Both platforms move.
 
 ## Where things stand
 
@@ -56,23 +57,23 @@ else's schedule is worse than a manual step that stays put.
 | `AS2ModLoader` | `BepInEx\core\`, `AS2ModLoader\AS2.Bootstrap.dll` | **Not deployable.** Two roots, plus the launch option. Manual install, or an extension `setup` that copies and then prompts |
 | `AS2ModApi` | `BepInEx\plugins\AS2.ModApi.dll` | **Deploys cleanly.** One DLL into one folder is exactly the BepInEx shape Vortex already handles |
 
-That is the strongest argument for splitting, and it is a different argument from the Thunderstore
-one. Thunderstore wanted the split so a plain BepInEx plugin need not drag in the event layer. Nexus
-and Vortex want it because it is the difference between one archive no mod manager can install, and
-one manual prerequisite plus normal managed plugins.
+The strongest argument for splitting, and a different one from Thunderstore's:
+
+- Thunderstore — so a plain BepInEx plugin need not drag in the event layer
+- Nexus and Vortex — the difference between one archive no mod manager can install, and one manual
+  prerequisite plus normal managed plugins
 
 Bundled, every consumer inherits the loader's unmanageability. Split, only the one-time prerequisite
 is awkward.
 
-It also matches how a player thinks about updates: the API changes when events are added, the loader
+It matches how a player thinks about updates too. The API changes when events are added, the loader
 changes almost never, and bundling forces a re-download of BepInEx for an event signature.
 
 ## Your own mod
 
-One DLL into `BepInEx\plugins\`. That is the shape Vortex already handles, and it is the shape to
-aim for.
+One DLL into `BepInEx\plugins\`. The shape Vortex already handles, and the shape to aim for.
 
-Depend on `AS2ModApi` rather than bundling `AS2.ModApi.dll` with your mod. Two copies in the plugins
+Depend on `AS2ModApi`. Do not bundle `AS2.ModApi.dll` with your mod — two copies in the plugins
 folder means two `AS2Events` types, and a subscription on one is invisible to a raise on the other.
 
 ## Redistribution

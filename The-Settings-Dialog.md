@@ -27,10 +27,10 @@ state rather than the transition.
 Rows are built programmatically and handed to `Menu.setContents(Item[] items, int num, float
 xOffset)`, with prefabs behind them — `Menu.backButtonPrefab`, `Menu.defaultPrefab`.
 
-Appending a native row therefore means supplying a prefab, which for content that changes per skin is
-not practical. That is why [AS2Ui Controls](AS2Ui-Controls) reproduces the look in IMGUI instead.
+So appending a native row means supplying a prefab, which is not practical for content that changes
+per skin. [AS2Ui Controls](AS2Ui-Controls) reproduces the look in IMGUI instead.
 
-`Settings.dialogOpen` is what makes that safe: a mod draws only while the dialog is genuinely up.
+`Settings.dialogOpen` is what makes that safe. A mod draws only while the dialog is genuinely up.
 
 ## Adding a row
 
@@ -46,8 +46,9 @@ dialog's centre and 60 above its bottom edge. It is the space the dialog actuall
 ## Where the measurements came from
 
 `AS2Ui` holds measurements taken off the real dialog at 2560x1440, expressed in a 1440p design space
-and scaled by `AS2Ui.Unit`. Positions are offsets from the centre of the screen or of the dialog,
-because EZGUI centres it.
+and scaled by `AS2Ui.Unit`.
+
+Positions are offsets from the centre of the screen or of the dialog, because EZGUI centres it.
 
 | Thing | Design units | In code |
 | --- | --- | --- |
@@ -67,9 +68,10 @@ Use the helpers rather than the numbers. See
 
 ## Proving the injection worked
 
-The strongest signal is the skin reporting its own values back, because it proves the whole chain —
-schema parsed, value stored, `Setting()` injected, and the script read it.
+The strongest signal is the skin reporting its own values back. It proves the whole chain — schema
+parsed, value stored, `Setting()` injected, script read it.
 
 Playing a song is the only thing that creates a Lua state, so a settings change that is never read
-back proves nothing on its own. Change a value, then play a song, then read the log. See
-[Deploying and Logs](Deploying-and-Logs).
+back proves nothing on its own.
+
+Change a value, play a song, read the log. See [Deploying and Logs](Deploying-and-Logs).
