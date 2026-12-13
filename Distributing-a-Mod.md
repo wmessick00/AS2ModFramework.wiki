@@ -10,7 +10,6 @@ How to package a mod built on the framework so players can install it by hand or
   does not need the Steam launch option
 - The community patch is not on Nexus. Vortex cannot download it or check for it, so your mod page
   should tell players to install it first
-- There is no Thunderstore listing for Audiosurf 2
 
 ## Packaging your mod
 

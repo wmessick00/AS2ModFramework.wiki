@@ -3,7 +3,8 @@
 The two payload structs carried by [AS2GameEvents](AS2GameEvents), plus the `SelectorKind` enum
 that [AS2Events](AS2Events) uses.
 
-Both are structs with get-only properties. You never get null, and there is nothing to set. They are
+Both are structs with get-only properties, so the payload itself is never null and there is nothing
+to set. Some of the string properties can be null, as the tables say. They are
 copies of what the game holds, so nothing you do with them changes the game, and a patch update that
 renames a game field does not break your mod at compile time.
 

@@ -61,8 +61,8 @@ Loading [Your Mod 1.0.0]
 Chainloader startup complete
 ```
 
-If your plugin is not in the `Loading` list, BepInEx did not find it. Check that the DLL is directly
-in `BepInEx\plugins\` and that it targets `net35`.
+If your plugin is not in the `Loading` list, BepInEx did not find it. Check that the DLL is under
+`BepInEx\plugins\` and that it targets `net35`.
 
 ## Lines you can ignore
 

@@ -16,7 +16,7 @@ the script runs. That is the point to add your own globals.
 
 ## Expect several per song
 
-One song generally gives you 3 `Skin` and `Mod` pairs. `LuaController.OnDisable` disposes the state
+Expect several `Skin` and `Mod` pairs for one song. One play was seen to make 3 pairs. `LuaController.OnDisable` disposes the state
 and `Awake` makes a new one, so the state being rebuilt during one song is normal. Make your
 registration cheap, and safe to run more than once.
 

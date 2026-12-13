@@ -50,11 +50,12 @@ private static void ApplyPatches(Harmony harmony, ManualLogSource log)
     Type t = AccessTools.TypeByName("SomeGameType");
     if (t == null) { log.LogWarning("SomeGameType not found; YourEvent unavailable."); return; }
 
-    MethodInfo target = AccessTools.DeclaredMethod(t, "SomeMethod");
-    if (target == null) { log.LogWarning("SomeGameType.SomeMethod not found."); return; }
-
     try
     {
+        // Pass the parameter types if the method is overloaded, or the lookup throws
+        MethodInfo target = AccessTools.DeclaredMethod(t, "SomeMethod", new[] { typeof(string) });
+        if (target == null) { log.LogWarning("SomeGameType.SomeMethod not found."); return; }
+
         harmony.Patch(target, postfix: new HarmonyMethod(typeof(YourPatches), nameof(YourPostfix)));
     }
     catch (Exception e) { log.LogWarning("Could not patch SomeGameType.SomeMethod: " + e.Message); }
