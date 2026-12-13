@@ -72,6 +72,9 @@ Things to follow so a patch update does not take your whole mod down:
 - Look up types and methods with `AccessTools` by name, and patch each one in its own `try`. Do not
   use `[HarmonyPatch]` attributes with `PatchAll()`. If one member is renamed, `PatchAll()` fails
   the whole batch, and you lose every patch instead of one
+- Use `AccessTools.DeclaredMethod`, not `AccessTools.Method`. `Method` also searches the base types,
+  so if a patch update removes the method from the type you named, it silently patches the base
+  type's method instead, and your postfix runs for every subclass
 - Use `__0`, `__1` and so on for the arguments. Each one is type checked, and `__args` boxes every
   argument into an `object[]` on every call
 - Declare `__result` as its exact type, never as `object`

@@ -77,6 +77,20 @@ for (int i = 0; i < settings.Length; i++)
 
 For a list longer than the panel, put the rows inside a scroll view, see [Scrolling](Scrolling).
 
+### Picking the right control
+
+Match what the game does in its own settings dialog, so your panel reads the same way:
+
+- An on/off setting is a checkbox. Use `ToggleRow`, the same as the game's Autofind Music and Vsync
+  rows. A slider that only has two positions reads as broken
+- A number is a slider with the value as text on the right. Use `SliderRow`
+- A setting with a fixed list of options, like the game's Graphics Level or Resolution, is also a
+  slider with the option name as text. Use `ChoiceRow`. A row of buttons, one per option, makes a
+  panel a lot taller than it needs to be, and every setting stays one row tall this way
+
+The slider is white up to the handle and blue past it, the same as the game's, so a slider at its
+maximum shows no blue.
+
 ## Drawing and text
 
 | Method | Signature |
@@ -124,7 +138,9 @@ looks the same.
 ## Design-space constants
 
 The numbers were measured off the real settings dialog at 2560x1440, and they are in that design
-space. `Unit` scales them to the player's resolution.
+space. `Unit` scales them to the player's resolution. It is `min(width / 2560, height / 1440)`,
+because the game's dialog scales with the screen width, so on a screen that is not 16:9 your panel
+still lines up with it.
 
 | Constant | Value | What it measures |
 | --- | --- | --- |
