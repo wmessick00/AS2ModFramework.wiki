@@ -1,17 +1,15 @@
 # Mod Menu
 
-A shared hub inside the game's settings dialog. Every mod registers one entry, and the player opens
-them all from one place.
+One shared "Mod Menu" button inside the game's settings dialog. Each mod registers a row, and the
+player opens every mod's settings from the same place.
 
-The settings dialog has room for exactly one extra button.
+The settings dialog only has room for one extra button. If every mod drew its own, the second one
+would already run off the row, and their order would change with plugin load order. So the
+framework owns the button, and the rows are listed alphabetically by title.
 
-- Every mod adding its own overflows the row after the second
-- Ordering would then follow plugin load order
+The button only shows up once at least one mod has registered a row.
 
-So the framework owns the button and mods register an entry against it. Entries are listed
-alphabetically, so the menu does not reshuffle when load order changes.
-
-## Register a row
+## Registering a row
 
 ```csharp
 private void Awake()
@@ -28,9 +26,21 @@ private void Awake()
 | `Close` | `static void Close()` |
 | `IsOpen` | `static bool IsOpen { get; }` |
 
-- Registering the same title twice replaces the first, so a plugin that reloads is not listed twice
-- The `open` callback runs when the player clicks the row. The hub closes itself first, then calls it
-- A callback that throws is logged and does not take the hub down with it
+- When the player clicks your row, the hub closes itself first, then calls your `open` callback
+- If your callback throws, the error is logged and the hub is not affected
+- A blank title or a null callback is ignored, with a warning in the log
+
+## Two mods with the same title
+
+The framework tells mods apart by the assembly that called `Register`.
+
+- If your mod registers the same title twice, the second call replaces the first. A plugin that
+  reloads is not listed twice
+- If a different mod already has that title, yours is listed as `Title (YourAssembly)`, and the log
+  says so. Neither mod loses its row
+- If that name is also taken, your row is not added, and the log says why
+
+Generally you should pick a title that names your mod, so this never comes up.
 
 ## Removing a row
 
@@ -38,33 +48,21 @@ private void Awake()
 AS2ModMenu.Unregister("Skin and Mode Settings");
 ```
 
-By title, matching what was registered.
+Pass the title you registered with, even if the menu shows it as `Title (YourAssembly)`. It only
+removes your own mod's row, never another mod's row with the same title.
 
 ## Threading
 
-- `Register`, `Unregister` — safe from any thread. A plugin calling them from the callback of a web
-  request or a file read is doing something ordinary
-- `Open`, `Close` — main thread only. `Open` takes the game's input lock, and the drawing state it
-  sets is read by `OnGUI`
-
-The distinction is real, and it is not a general claim about the class. `Register` is safe for a
-specific reason: it changes the list holding a lock, then publishes an immutable array, and the
-drawing code reads that array without taking a lock at all.
-
-Before that:
-
-- `OnGUI` walked a `List` another thread could add to mid-draw
-- That threw `InvalidOperationException: Collection was modified`
-- `ModApiPlugin.OnGUI` catches it and closes the menu
-- One mod's registration timing shut the shared hub on every other mod for that frame
+- `Register` and `Unregister` are safe to call from any thread, for example from the callback of a
+  file read or a web request
+- `Open` and `Close` are main thread only. `Open` takes the game's input lock, and the state it sets
+  is read from `OnGUI`
 
 ## Drawing your own panel
 
-The hub is the framework's own panel, and the working example a mod is entitled to copy. Every rect
-in it comes from [AS2Ui Controls](AS2Ui-Controls), not from numbers of its own. Anything it measured
-for itself is a number the next mod has to measure again.
+Your `open` callback generally shows your own panel. Draw it with [AS2Ui Controls](AS2Ui-Controls)
+so it lines up with the game's settings dialog, and take an [input lock](Input-Lock) while it is on
+screen. The hub releases its own lock when it closes, before it calls your callback.
 
-Adding drawing code that reads the entry list? Read the snapshot once, at the top. IMGUI replays one
-structure for the input and Repaint events of the same frame, so a header count from one snapshot
-and rows from another gives `GUILayout: Mismatched LayoutGroup` — the same bug wearing a different
-hat.
+The hub closes itself if the settings dialog closes. If your panel should do the same, check
+`AS2Ui.SettingsDialogOpen` at the top of your `OnGUI`.

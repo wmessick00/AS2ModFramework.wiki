@@ -1,37 +1,51 @@
 # AS2Store
 
-Reading and writing a mod's own data file without losing it.
+Reading and writing your mod's data file without losing the player's data.
 
-[AS2Paths](AS2Paths) says where a file goes. This says how to put it there.
+[AS2Paths](AS2Paths) tells you where a file goes. This class puts it there.
 
 | Member | Signature |
 | --- | --- |
+| `TryRead` | `static bool TryRead(string path, out string contents)` |
 | `Read` | `static string Read(string path)` |
 | `WriteAtomic` | `static bool WriteAtomic(string path, string contents)` |
 | `Quarantine` | `static string Quarantine(string path)` |
 
-## Text, not JSON, and deliberately so
-
-The game ships Newtonsoft.Json and a mod is welcome to use it. This framework does not, because a
-serialiser in the shared API means every mod inherits its version and its settings.
-
-What is actually hard here is not turning an object into a string. It is the two file operations
-below, which are easy to write and easy to write wrongly.
+It reads and writes text. The game ships Newtonsoft.Json and you are welcome to use it to turn that
+text into objects. The framework does not pick a serializer for you, so you are not tied to its
+version.
 
 ## Reading
 
+Use `TryRead` for anything you will save back:
+
 ```csharp
-string json = AS2Store.Read(AS2Paths.DataFile("skin-settings.json"));
-if (json == null) json = "{}";      // first run, or unreadable
+string json;
+if (!AS2Store.TryRead(path, out json))
+{
+    // The file is there but could not be read: a sharing violation, a permissions problem, an
+    // antivirus scanner. Do NOT save over it this session.
+    _readOnly = true;
+    json = null;
+}
+
+if (json == null) json = "{}";   // no file yet, first run
 ```
 
-Absent and unreadable are both null, on purpose.
+| Result | Meaning |
+| --- | --- |
+| `true`, contents | The file was read |
+| `true`, null | There is no file. Start empty |
+| `false`, null | There is a file and it could not be read |
 
-- A mod's first run has no file
-- A mod that has to tell the two apart is a mod about to lose the player's data over a transient
-  sharing violation
+If you get `false`, the player's data is still on disk, so leave it alone. If you start empty and
+then save, you overwrite it.
 
-Treat null as "start empty". Never as "the player has no data, so overwrite".
+`Read` returns the contents, or null for both "no file" and "could not read". It is still there for
+mods built against older versions. Generally only use it when you only display what you read and
+never save it back.
+
+Both methods also recover a save that was cut off partway, see below.
 
 ## Writing
 
@@ -40,30 +54,22 @@ if (!AS2Store.WriteAtomic(path, json))
     Logger.LogWarning("Could not save settings");
 ```
 
-Returns false rather than throwing. A failed save is worth reporting. It is not worth taking the
-mod down for.
+It returns false instead of throwing, and the reason is in the log.
 
-## What atomic means here
+`WriteAtomic` writes to `<name>.tmp`, then swaps that into place. A crash, a power cut or an Alt-F4
+at any point leaves either the old file or the new one, never a half-written file. The folder is
+created if it does not exist.
 
-`File.Replace` does the swap where it can. It fails on a cross-volume move and on some network
-shares. The fallback is where the care goes.
+After a save you will see `<name>.prev` next to your file. That is the previous version, kept by the
+swap. It is replaced on every save.
 
-The old fallback was two unguarded calls — `File.Delete(path)`, then `File.Move(temp, path)`.
+If the game is killed in the middle of a swap, the old data can be left as `<name>.bak` with a
+`<name>.tmp` beside it and no `<name>` at all. The next read or write puts the `.bak` back and logs a
+warning. A `.bak` with no `.tmp` next to it is an old copy, and it is not restored. If a leftover
+`.bak` is in the way of a save, it is moved aside as a `.bad` file instead of being deleted.
 
-- The move fails after the delete already succeeded (an AV scanner, a transient sharing violation,
-  a full disk)
-- The outer catch deletes the temp file as cleanup
-- The previous save is already gone
-- Both copies lost, reported as an ordinary write failure
-
-The fallback renames aside instead of deleting:
-
-1. Previous save moves to a `.bak` name
-2. New content moves into place
-3. Renamed-aside copy is dropped, and restored if step 2 failed
-
-Every step leaves both files present under their own names, or leaves exactly the swap
-`File.Replace` would have made. Nothing is deleted before its replacement is confirmed on disk.
+Two threads in the same game writing the same file take turns. Two copies of the game running from
+the same folder are not protected against each other.
 
 ## Quarantine
 
@@ -71,22 +77,13 @@ Every step leaves both files present under their own names, or leaves exactly th
 string moved = AS2Store.Quarantine(path);   // null when there was nothing to move
 ```
 
-For a file that will not parse. Renames it aside rather than deleting it, so the next launch starts
-clean and the player's data is still recoverable by hand.
+Use this when a file will not parse. It renames the file to `<name>.<timestamp>.bad`, so your mod can
+start fresh and the player can still get their data back by hand. Do not delete a file just because
+it will not parse, since one bad character often means the rest of it is fine.
 
-Keeps 5 copies of one file. Oldest dropped after that.
+It keeps the 5 newest `.bad` copies of each file and drops the older ones.
 
-The timestamp carries fractional seconds, which is not decoration:
+## Threading
 
-- The trim decides what to drop by sorting the names, so the names have to sort into the order they
-  were made
-- A whole-second stamp does not — several failures in one second collide
-- A numeric suffix to disambiguate makes it worse, because `-` sorts before `.`, so the un-suffixed
-  name (the oldest of the group) ends up last
-
-The first version did exactly that and trimmed the newest copy every time.
-
-## Testing
-
-No game type, no Unity type. Covered by the cold checks rather than by launching the game — see
-[Deploying and Logs](Deploying-and-Logs).
+Every method is safe to call from any thread. A method on one file waits for any other method on
+that same file to finish.

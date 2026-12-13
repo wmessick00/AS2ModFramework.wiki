@@ -1,14 +1,17 @@
 # Targets and Keys
 
-A target is one skin or one mode. A key names it stably enough to store data against.
+A target is one skin or one mode. A key is the name you store data against for it, for example
+`skins/Rainbowdrive`.
 
-Keys are the currency of the whole API. They are what the game's relative paths normalise into, and
-what a mod should use to store per-skin or per-mode data.
+Every key in the API comes through `TargetResolver`, including the ones on
+`AS2Events.SelectionChanged` and `CurrentKey`. Use these keys for any per-skin or per-mode data.
 
 | Member | Signature |
 | --- | --- |
 | `Enumerate` | `static List<Target> Enumerate(string fileName)` |
 | `HasFile` | `static bool HasFile(string key, string fileName)` |
+| `ReadFile` | `static string ReadFile(string key, string fileName)` |
+| `OpenFile` | `static Stream OpenFile(string key, string fileName)` |
 | `KeyForFolder` | `static string KeyForFolder(string absoluteFolder)` |
 | `Normalize` | `static string Normalize(string relativePath)` |
 | `FolderForKey` | `static string FolderForKey(string key)` |
@@ -17,15 +20,16 @@ what a mod should use to store per-skin or per-mode data.
 | `ModsDir` | `static string ModsDir { get; }` |
 | `DefaultSchemaFileName` | `const string = "modsettings.lua"` |
 
-## Enumerating
+## Listing targets
 
 ```csharp
 foreach (Target t in TargetResolver.Enumerate(TargetResolver.DefaultSchemaFileName))
     Logger.LogInfo(t.Kind + " " + t.Key + " at " + t.FolderPath);
 ```
 
-`Enumerate` walks `skins\` and `mods\` and returns every target that ships the named file. Pass
-`DefaultSchemaFileName` for the usual case.
+`Enumerate` looks through `skins\`, `mods\`, and each mode's own `skins\` folder, and returns every
+target that has the file you name. Skins come first, then modes, each sorted by name. Pass
+`DefaultSchemaFileName` unless your mod looks for a file of its own.
 
 `HasFile(key, fileName)` answers the same question for one key.
 
@@ -43,96 +47,76 @@ public sealed class Target
 
 `ToString()` returns the key.
 
-## The folder shapes that must key correctly
+## Reading a file from a target's folder
 
-Taken from `RingDesignManager.FindSkins` and `ModeSelect.GetModFolders` in the decompiled game.
+```csharp
+string schema = TargetResolver.ReadFile(key, "modsettings.lua");
+if (schema == null) return;   // no such file, or refused
+```
+
+`ReadFile` returns the whole text of the file, or null. `OpenFile` gives you the stream instead, and
+you dispose it. Both return null when the key or the file name is refused, when the file is not
+there, or when the file turns out to be outside the target's folder.
+
+Use these instead of `FolderForKey` plus `File.ReadAllText`. They open the file first and then check
+where it really is, on the open handle, so the folder cannot be swapped for a link in between. Keep
+`FolderForKey` for when you need the folder itself, to list it or to write into it.
+
+`fileName` follows the same rules as a data file name, see [AS2Paths](AS2Paths#what-a-file-name-cannot-be).
+
+## The folder layouts
+
+These are the layouts the game itself loads from, and each one gets a key:
 
 ```
 skins/<name>                 plain local skin
-skins/<steamid>/<name>       Steam Workshop item (container folder name is all digits)
-mods/<mode>/skins/<name>     skin dedicated to one mode
+skins/<steamid>/<name>       Steam Workshop skin (the container folder name is all digits)
+mods/<mode>/skins/<name>     skin that belongs to one mode
 mods/<name>                  plain local mode
 mods/<steamid>/<name>        Steam Workshop mode
 ```
 
-## Steam Workshop folders
+A folder is treated as a Workshop container when its name is all digits and it does not have the
+schema file directly inside it. So a local skin you named `2024` still counts as a skin, as long as
+it ships `modsettings.lua`.
 
-A Workshop container is told apart from a real target by an all-digits folder name **and** the
-absence of the schema file.
+## Key casing
 
-The digits test alone was not enough:
+The game spells the same skin two ways depending on where you get it from. Browsing the selector
+gives `skins/rainbowdrive`, and once a song is set up it gives `skins/Rainbowdrive`. `Normalize`
+resolves every key to the casing of the real folder on disk, so you always get one spelling.
 
-- A plain local skin named with digits matched it — `skins/2024`, `mods/7`
-- The code then only looked inside the folder and never considered the folder itself
-- Silently skipped, no warning
+Make sure you build every key through `Normalize`, `KeyForFolder`, or the events. Do not build one
+from a string yourself.
 
-A real Workshop container never carries the schema file directly. Only the items inside it do. So a
-digit-named folder that ships the file itself is a target.
-
-## Key casing is not stable
-
-The game reports the same skin two ways, depending on how you got there:
-
-- Browsing the selector — `skins/rainbowdrive`
-- Once a song is set up — `skins/Rainbowdrive`
-
-It only looks harmless. Windows paths are case-insensitive, and the one dictionary that matters
-happens to use `OrdinalIgnoreCase`.
-
-Keys reach mods' saved JSON, so two spellings of one skin is a bug waiting to strand somebody's
-settings. Build every key through `Normalize`, which resolves the real on-disk casing.
+Under Proton on Linux, the file system is case-sensitive, so `skins/Test` and `skins/test` can be
+two real folders with two keys. If a key matches more than one folder apart from case, and none of
+them is spelled exactly that way, the key is refused and the log asks the player to rename one.
 
 ## What Normalize refuses
 
-- A path with `.` or `..` segments, rejected rather than collapsed. A key names a folder inside the
-  install, so anything that climbs is either the game behaving in a way nobody has seen or somebody
-  feeding the API a path it should not follow
-- An absolute path, for the same reason
+- A path with `.` or `..` segments. It is refused, not collapsed
+- An absolute path
 
-`FolderForKey` applies the same check in the other direction, on the way back in. Symmetric on
-purpose — `Normalize` is the method documented as producing a key, and a key does not stay here. It
-is handed to mods, written into their saved JSON, and combined with paths by code this API never
-sees.
+`FolderForKey` applies the same checks to a key on the way back in. Every method returns null for a
+refused key, so treat null as "no target".
 
-Every caller already treats null as "no target".
+## Linked folders are refused
 
-## A junction is refused, not followed
+If any folder below the game root is a junction or a symbolic link, the framework refuses it and logs
+a warning that names it. A link can point outside the game folder while its path still looks like it
+is inside.
 
-Containment is settled by comparing the resolved path against the game root as a string. That test
-cannot see a reparse point.
+This has a few effects you should know about:
 
-- `<game>\skins\Foo` reads as inside the install whether the folder is really there or is a junction
-  to `D:\anything`
-- `Directory.GetDirectories` and `File.Exists` follow it out either way
-- Creating a junction on Windows needs no elevation, so this is not exotic
-
-So every path component below the game root goes through a reparse point check, and a linked one is
-refused with a warning naming it.
-
-A reject, not a resolve-and-re-check: resolving a reparse point to its target needs .NET 6 or
-P/Invoke, and this assembly is net35 with neither.
-
-The consequences are the trade-off, not oversights:
-
-- **Junctioning `<game>\skins` onto another drive stops working here.** People really do this for
-  disk space. Those skins keep loading, because the game does not care, but this framework will not
-  list them and will not store settings for them. The log says which folder and why
-- **The game root itself is never judged**, only components below it. BepInEx resolves the root from
-  the running process, and a Steam library reached through a junction is an ordinary setup
-- **A linked *file* inside a real folder is allowed.** A symlinked `modsettings.lua` yields no key
-  claiming to be install content. It only means the bytes came from elsewhere, chosen by somebody who
-  could already write into the game folder
-- **Attributes that cannot be read count as linked.** A guard that cannot answer has to refuse, or a
-  failed attribute call quietly switches the check off
+- If you moved `<game>\skins` to another drive with a junction, the game still loads those skins, but
+  the framework does not list them and does not store settings for them
+- The game folder itself is never checked, only folders below it. A Steam library reached through a
+  junction is fine
+- A linked file inside a real folder is allowed, for example a symlinked `modsettings.lua`
+- A folder whose attributes cannot be read is treated as linked
 
 ## GameRoot
 
-```csharp
-public static string GameRoot { get; }   // absolute path of the Audiosurf 2 install
-```
-
-BepInEx has already resolved this from the process path by the time any plugin loads. Nothing to
-derive.
-
-Mods used to walk up from their own assembly location and fall back to the working directory,
-because they ran before Unity could be asked. No longer necessary.
+`GameRoot` is the absolute path of the Audiosurf 2 install, as BepInEx resolved it from the running
+game. You do not need to work it out from your own assembly's location.

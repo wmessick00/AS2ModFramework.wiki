@@ -1,53 +1,31 @@
 # Deploying and Logs
 
-The game is the only test harness, and a human launches it. Each round costs a manual launch, so
-batch everything into one.
+How to get your mod into the game, and how to tell from the logs whether it loaded.
 
-## Where each file goes
+## Where your DLL goes
 
-```
-build/AS2ModLoader/AS2.Bootstrap.dll  ->  <game>\AS2ModLoader\
-build/plugins/AS2.ModApi.dll          ->  <game>\BepInEx\plugins\
-build/plugins/AS2.Probe.dll           ->  <game>\BepInEx\plugins\   (dev only, remove when done)
-your own mod DLL                      ->  <game>\BepInEx\plugins\
-```
+Copy your built DLL into `<game>\BepInEx\plugins\`, next to `AS2.ModApi.dll`. Nothing else needs to
+move.
 
 ```bash
 GAME="/c/Program Files (x86)/Steam/steamapps/common/Audiosurf 2"
-cp build/plugins/AS2.ModApi.dll "$GAME/BepInEx/plugins/"
+cp bin/Release/net35/YourMod.dll "$GAME/BepInEx/plugins/"
 ```
 
-**Never copy BepInEx's own `winhttp.dll` or its `doorstop_config.ini` into the game.** They belong
-to the community patch and to a different Doorstop generation — see
-[The Loading Chain](The-Loading-Chain).
+Do NOT copy BepInEx's own `winhttp.dll` or `doorstop_config.ini` into the game folder from a BepInEx
+download. Those names belong to the community patch, see [The Loading Chain](The-Loading-Chain).
 
-## Launch through Steam
+## The logs
 
-Starting `Audiosurf2.exe` directly, outside Steam, can trigger a license popup. Launch from Steam.
-
-Do not test on a copied game folder either. Audiosurf 2 needs `steam_api.dll` and CSteamworks, so a
-copy outside the Steam library will not launch properly anyway.
-
-## Say what to exercise
-
-Whoever is driving cannot guess what your change touches. Name the actions.
-
-| To exercise | Ask for |
+| Log | What it covers |
 | --- | --- |
-| `SelectorOpened`, `SelectorClosed` | enter and leave the skin and mode screens |
-| `SelectionChanged` | click through several entries |
-| `LuaStateCreated`, injection | **play a song** — nothing else creates a Lua state |
-| Persistence | change a value, quit, relaunch |
-| Patch chain | just launch, then check `PatchUpdater.exe` ran |
+| `<game>\AS2ModLoader\bootstrap.log` | Everything before BepInEx starts. Rewritten on every launch |
+| `<game>\BepInEx\LogOutput.log` | Everything after: plugin loads, your `Logger` calls, Harmony warnings |
+| `<game>\preloader_*.log` | Only exists if BepInEx's preloader threw. If you see one, that is the problem |
+| `%USERPROFILE%\AppData\LocalLow\Audiosurf, LLC\Audiosurf 2\output_log.txt` | The Unity player log, including Lua `print` output from skins |
 
-## Where to look
-
-| Log | Covers |
-| --- | --- |
-| `<game>\AS2ModLoader\bootstrap.log` | Pre-BepInEx: game root, patch chain, handoff. Truncated on every launch |
-| `<game>\BepInEx\LogOutput.log` | Everything after the handoff: plugin loads, your `Logger` calls, Harmony warnings |
-| `<game>\preloader_*.log` | **Only exists if BepInEx's preloader threw.** Its presence is itself the finding |
-| `%LOCALAPPDATA%Low\Audiosurf, LLC\Audiosurf 2\output_log.txt` | Unity player log, including Lua `print` from skins |
+There is also an `output_log.txt` under `Audiosurf2_Data\`. That copy is old, so read the one under
+`LocalLow`.
 
 ```bash
 GAME="/c/Program Files (x86)/Steam/steamapps/common/Audiosurf 2"
@@ -56,17 +34,18 @@ cat "$GAME/BepInEx/LogOutput.log"
 ls "$GAME"/preloader_*.log 2>/dev/null && cat "$GAME"/preloader_*.log || echo "none (good)"
 ```
 
-## What a healthy run looks like
+## What a good run looks like
 
-`bootstrap.log` — three lines, in this order:
+`bootstrap.log`, with the launch option install:
 
 ```
 INFO  AS2.Bootstrap starting. Game root: C:\...\Audiosurf 2
 INFO  Chained into the community patch preloader.
+INFO  Doorstop was targeted on the command line; leaving doorstop_config.ini untouched.
 INFO  Handed off to BepInEx. See BepInEx\LogOutput.log from here on.
 ```
 
-`LogOutput.log` — the header proves the environment, then the chainloader:
+`LogOutput.log` starts with a header describing the environment, then the chainloader:
 
 ```
 BepInEx 5.4.23.5 - Audiosurf2
@@ -77,44 +56,30 @@ System platform: Bits64, Windows
 ...
 Chainloader started
 2 plugins to load
-Loading [Audiosurf 2 Mod API 0.1.0]
-Loading [Audiosurf 2 Skin Settings 1.0.0]
+Loading [Audiosurf 2 Mod API 0.4.0]
+Loading [Your Mod 1.0.0]
 Chainloader startup complete
 ```
 
-## Noise that is not a problem
+If your plugin is not in the `Loading` list, BepInEx did not find it. Check that the DLL is directly
+in `BepInEx\plugins\` and that it targets `net35`.
 
-Do not chase these.
+## Lines you can ignore
 
-| Line | Why it is fine |
+These show up on a working install and do not mean anything is wrong.
+
+| Line | Why it is there |
 | --- | --- |
-| `AccessTools.Property: Could not find property ... Application ... isBatchMode` | BepInEx probing for a Unity 2018+ API on a 2017 game |
-| `error failed to parse songid from song` | Pre-existing game behaviour |
-| `path error for: ...\tooltip_EN.txt` | Pre-existing, a skin missing an optional file |
+| `AccessTools.Property: Could not find property ... Application ... isBatchMode` | BepInEx checks for a Unity 2018 API that a 2017 game does not have |
+| `error failed to parse songid from song` | The game logs this on its own, mods or not |
+| `path error for: ...\tooltip_EN.txt` | A skin that does not ship an optional file |
 
-## Prefer the cold checks
-
-Two suites run with no game installed. Both should pass before anyone is asked for a launch.
-
-```bash
-dotnet run --project tests/AS2.ModApi.Tests       # path and key logic
-dotnet run --project tests/AS2.Bootstrap.Tests    # doorstop_config.ini rewrite
-```
-
-Assembly shape can be confirmed without running the game either:
-
-```powershell
-$a = [System.Reflection.Assembly]::ReflectionOnlyLoadFrom("C:\...\AS2.Bootstrap.dll")
-$a.ImageRuntimeVersion     # expect v2.0.50727
-$a.GetTypes() | ForEach-Object { $_.FullName }
-```
-
-## Build failures
+## Build errors
 
 | Error | Cause and fix |
 | --- | --- |
-| `CS0305: Action<T> requires 1 type arguments` | `Action`, `Action<T1,T2>`, `Func<>` and `HashSet<T>` are in **System.Core**, not mscorlib. Add the reference |
-| `CS0246: HashSet<> not found` | Same |
-| `CS0117` on `string.IsNullOrWhiteSpace` | net35. It does not exist |
-| `MSB3644: framework .NETFramework 3.5 not found` | No .NET 3.5 targeting pack is installed, and none is wanted. See the `_TargetFrameworkDirectories` workaround in `Directory.Build.props` |
-| `MSB4025: XML comment cannot contain '--'` | A double hyphen inside a `.csproj` comment. Rephrase it |
+| `CS0305: Action<T> requires 1 type arguments` | `Action`, `Action<T1,T2>`, `Func<>` and `HashSet<T>` are in System.Core. Add the reference |
+| `CS0246: HashSet<> not found` | Same as above |
+| `CS0117` on `string.IsNullOrWhiteSpace` | It does not exist in net35. Use `string.IsNullOrEmpty` and check for whitespace yourself |
+| `MSB3644: framework .NETFramework 3.5 not found` | No .NET 3.5 targeting pack is installed. Either install one, or copy the `_TargetFrameworkDirectories` workaround from `Directory.Build.props` in the AS2ModFramework repository |
+| `MSB4025: XML comment cannot contain '--'` | A double hyphen inside a comment in your `.csproj`. Reword it |

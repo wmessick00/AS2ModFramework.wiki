@@ -1,104 +1,115 @@
 # Installing
 
-No .NET SDK, no build step, no PowerShell. Download, extract, add one launch option.
+You can install the framework through Vortex or by hand. Both end with the same files in the game
+folder.
 
 ## Requirements
 
 - Audiosurf 2 on Steam
-- The [Audiosurf 2 Community Patch][patch]. Required in practice — it ships the `winhttp.dll`
-  UnityDoorstop that this framework attaches to, so without it there is no doorstop to bridge
+- The [Audiosurf 2 Community Patch][patch], installed first. It ships the `winhttp.dll`
+  UnityDoorstop the framework attaches to. It is not on Nexus, so Vortex cannot get it for you
 
-BepInEx 5.4.23.5 `win_x64` is bundled in the release archive, so it is not a separate download.
-Do not install BepInEx over the top yourself. Its installer replaces the community patch's
-doorstop and breaks both projects at once. BepInEx 6 is a different plugin API and will not work.
+BepInEx 5.4.23.5 `win_x64` comes inside the framework's archive, so you do not download it
+separately. Do NOT install BepInEx on its own over the top. Its installer replaces the community
+patch's `winhttp.dll` and `doorstop_config.ini`, which breaks the patch and the framework at the same
+time. BepInEx 6 has a different plugin API and will not work either.
 
-## 1. Download and verify
+## Installing with Vortex
 
-Get `AS2ModFramework-<version>.zip` and its `.sha256` from the [latest release][rel], then check
-the archive is the one that was published:
+1. Install the Audiosurf 2 extension for Vortex from [its Nexus page][vortex-ext]. If Vortex has not
+   listed it yet, download the zip from the Files tab and drag it onto Vortex's Extensions page,
+   then restart Vortex.
+2. Let Vortex manage Audiosurf 2. It finds the game through Steam.
+3. When Vortex sets the game up and the mod loader is missing, it offers to download and install
+   AS2ModFramework from [Nexus][nexus]. Accept it.
+4. Launch the game with Vortex's Play button. The extension adds an "Audiosurf 2 (modded)" launcher
+   that passes the doorstop argument for you. Steam has to be running.
+
+If you start the game from Steam instead of Vortex, mods do not load unless you also add the launch
+option from step 3 of *Installing by hand*. The extension shows you the exact string to paste.
+
+## Installing by hand
+
+### 1. Download and check the archive
+
+Download `AS2ModFramework-<version>.zip` from [Nexus][nexus] or the [GitHub releases][rel]. The
+GitHub release also has a `.sha256` file for each zip. If you got it from GitHub, check the hash:
 
 ```powershell
 Get-FileHash .\AS2ModFramework-<version>.zip -Algorithm SHA256
 ```
 
-Compare against the hash in the `.sha256` file and against the release notes.
+The result should match the hash in the `.sha256` file.
 
-Worth doing. The archive drops a DLL into a folder the game loads code from, so it should be the
-file the maintainer actually built.
+### 2. Extract into the game folder
 
-## 2. Extract into the game folder
+Extract it so `AS2ModLoader\` and `BepInEx\` sit next to `Audiosurf2.exe`. To find the game folder
+in Steam, right-click Audiosurf 2 and pick Manage, Browse local files.
 
-Extract so `AS2ModLoader\` and `BepInEx\` sit next to `Audiosurf2.exe`. In Steam: right-click
-Audiosurf 2, Manage, Browse local files.
+### 3. Add the Steam launch option
 
-## 3. Add a Steam launch option
-
-Right-click Audiosurf 2, Properties, General, Launch Options:
+Right-click Audiosurf 2 and pick Properties, General, Launch Options. Paste:
 
 ```
 --doorstop-target "C:\Program Files (x86)\Steam\steamapps\common\Audiosurf 2\AS2ModLoader\AS2.Bootstrap.dll"
 ```
 
-Swap in your own folder from step 2.
+Change the folder to your own game folder if it is somewhere else. Make sure the path is the full
+absolute path and stays in quotes. A wrong path gives no error, the game just starts with no mods.
 
-- Full absolute path
-- Stays quoted
-- A wrong path reports nothing. The game just starts unmodded
+## Checking it worked
 
-Doorstop 3.4.1 accepts that flag, and a command-line value wins over the ini file. Installed this
-way the framework adds two folders and modifies no game file, so a patch update has nothing to
-revert.
-
-## Confirming it worked
-
-Launch from Steam, then check two files:
+Start the game, then look at two files in the game folder:
 
 - `AS2ModLoader\bootstrap.log` ends with `Handed off to BepInEx`
 - `BepInEx\LogOutput.log` ends with `Chainloader startup complete`
 
-If a `preloader_*.log` appeared in the game folder, something threw. Its presence is the finding —
-see [Deploying and Logs](Deploying-and-Logs).
+If a `preloader_*.log` file shows up in the game folder, BepInEx hit an error while it started. See
+[Deploying and Logs](Deploying-and-Logs) for how to read these. If you still cannot tell what went
+wrong, open an issue on [GitHub][issues] with all three logs attached.
 
-## The ini fallback
+## The ini install
 
-Set `targetAssembly=AS2ModLoader\AS2.Bootstrap.dll` in `doorstop_config.ini`. The bootstrap then
-re-asserts that key on every launch, so a patch update costs one run rather than a manual repair.
+If you cannot use a launch option, set this in the game folder's `doorstop_config.ini`:
 
-This is the fallback and not the recommendation, because it modifies a file the community patch
-owns.
+```ini
+targetAssembly=AS2ModLoader\AS2.Bootstrap.dll
+```
+
+The bootstrap writes that key back every time the game starts, so a patch update that resets the
+file costs you one launch, not a manual repair. Generally use the launch option instead, because this
+edits a file the community patch owns.
 
 ## The split packages
 
-The release carries the same files as two smaller archives, for anyone who wants the pieces
-separately:
+The GitHub release also has the same files split into two smaller zips. Nexus only carries the
+combined one, and that is the one to use with Vortex.
 
-| Package | What it is |
+| Package | What is in it |
 | --- | --- |
-| `AS2ModLoader-<version>.zip` | BepInEx and the bootstrap. Required by every mod, and what the Steam launch option points at |
-| `AS2ModApi-<version>.zip` | The shared mod API alone — one DLL into `BepInEx\plugins\` |
+| `AS2ModLoader-<version>.zip` | BepInEx and the bootstrap. This is what the launch option points at |
+| `AS2ModApi-<version>.zip` | Only `BepInEx\plugins\AS2.ModApi.dll` |
 
-Same files either way, so installing the combined archive and later updating `AS2ModApi` on its
-own works fine. That is the point of the split: the API changes when events are added, the loader
-changes almost never, and nobody should re-download BepInEx for an event signature.
-
-**Installing by hand, take the combined archive.** Two downloads buy you nothing.
+The files are identical either way. The split exists so you can update `AS2ModApi` on its own,
+since it changes a lot more often than the loader does. If you are installing for the first time,
+take the combined zip.
 
 ## Uninstalling
 
-Drop the launch option and delete `AS2ModLoader\` and `BepInEx\`. If you used the ini install, set
-the key back to the community patch's own target:
+1. Remove the launch option, or in Vortex, remove the mods and stop using the modded launcher.
+2. Delete `AS2ModLoader\` and `BepInEx\` from the game folder.
+3. If you used the ini install, set the key back to the community patch's own value:
 
-```ini
-targetAssembly=Audiosurf2_Data\Updater\PatchUpdaterPreloader.dll
-```
+   ```ini
+   targetAssembly=Audiosurf2_Data\Updater\PatchUpdaterPreloader.dll
+   ```
 
-Set that value explicitly. Do not restore a `doorstop_config.ini.*-backup` file:
+Type that value in yourself. Do not restore a `doorstop_config.ini.*-backup` file. If the folder has
+had more than one mod loader in it, a backup can hold the old loader's target, and restoring it puts
+that loader back.
 
-- A game folder that has held more than one loader accumulates several
-- They are named for when they were taken, not for what they hold
-- A backup called "pre-bepinex" may carry a previous mod loader's target rather than the patch's
-
-Restore that and the old loader is back in the slot.
-
-[rel]: https://github.com/wmessick00/AS2ModFramework/releases/latest
 [patch]: https://audiosurf2.info/download/windows
+[nexus]: https://www.nexusmods.com/audiosurf2/mods/1
+[vortex-ext]: https://www.nexusmods.com/site/mods/2315
+[rel]: https://github.com/wmessick00/AS2ModFramework/releases/latest
+[issues]: https://github.com/wmessick00/AS2ModFramework/issues

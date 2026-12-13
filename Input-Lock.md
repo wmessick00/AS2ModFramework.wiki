@@ -1,17 +1,17 @@
 # Input Lock
 
-Hold this while a mod panel is on screen, so clicks do not fall through to the game underneath.
+Hold this while your panel is on screen, so the player's clicks do not also go to the game under
+it.
 
 ```csharp
-public static IDisposable Lock()
+public static IDisposable AS2Input.Lock()
 ```
 
-## Why it is needed
+## Why you need it
 
-The selector screens are EZGUI and read `UnityEngine.Input` directly. A mod drawing an overlay has
-to call `UIManager.LockInput()` or clicks go straight through to the list underneath.
-
-Consuming IMGUI events does not help.
+The selector screens are EZGUI, and they read `UnityEngine.Input` directly. Using up the IMGUI event
+in your panel does not stop them. Unless the game's `UIManager` input is locked, a click on your
+panel also clicks the list underneath.
 
 ## Using it
 
@@ -29,29 +29,23 @@ private void Close()
 }
 ```
 
-- Never returns null, never throws
-- Handle is inert if the UI manager is missing
-- `Dispose` is safe to call twice
-
-## It belongs to a UIManager instance
-
-`UIManager.LockInput()` and `UnlockInput()` are a counter, so several mods holding the lock at once
-already compose correctly — provided each one releases exactly the manager it locked.
-
-That proviso is the whole reason `AS2Input` exists. The counter lives on the `UIManager` instance,
-not on a static:
-
-- The scene changes while a panel is open
-- The old manager and its count are gone
-- Unlocking the new one decrements a counter this mod never incremented
-- Every other mod's lock is silently released
-
-The handle from `Lock` captures the exact manager it locked, and releases that one or nothing.
+- `Lock` never returns null and never throws
+- If there is no `UIManager` at the time, you get a handle that does nothing
+- Calling `Dispose` twice is safe
 
 Do not call `UIManager.LockInput()` yourself. Use `AS2Input.Lock()`.
 
+## Why not call UIManager directly
+
+`UIManager.LockInput()` and `UnlockInput()` are a counter, so several mods can hold the lock at the
+same time as long as each one unlocks the same manager it locked. The counter belongs to the
+`UIManager` instance, and the game makes a new one when the scene changes. If you unlock the new
+manager, you take away a lock some other mod is holding.
+
+The handle from `Lock` remembers the exact manager it locked, and `Dispose` releases that one or
+nothing.
+
 ## Where it is taken for you
 
-[Mod Menu](Mod-Menu) takes the lock in `AS2ModMenu.Open` and releases it in `Close`. A panel opened
-from a Mod Menu row does not need its own lock while the hub still holds one, but it does need one
-once the hub has closed itself and handed over.
+`AS2ModMenu.Open` takes a lock, and the hub releases it when it closes. The hub closes itself before
+it calls your row's callback, so take your own lock when your panel opens. See [Mod Menu](Mod-Menu).

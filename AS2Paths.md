@@ -1,6 +1,6 @@
 # AS2Paths
 
-Where an Audiosurf 2 mod puts its files.
+Where an Audiosurf 2 mod keeps its data files.
 
 | Member | Signature |
 | --- | --- |
@@ -9,28 +9,19 @@ Where an Audiosurf 2 mod puts its files.
 | `MigrateDataFile` | `static bool MigrateDataFile(string legacyPath, string fileName)` |
 | `RemoveIfEmpty` | `static void RemoveIfEmpty(string directory)` |
 
-## config\ against data\
+## config against data
 
 ```
-BepInEx\config\ — plugin configuration, BepInEx's own, use ConfigEntry<T>
-BepInEx\data\   — content data, this class
+BepInEx\config\ — your mod's own settings, in BepInEx's .cfg format. Use ConfigEntry<T>
+BepInEx\data\   — what your mod keeps about game content. Use this class
 ```
 
-Config is the knobs that configure the mod itself, in BepInEx's `.cfg` format.
+Data is things like the palette the player picked for one skin, a per-mode score history, or notes
+on a song. It is keyed by content instead of by your mod, and it is often not `.cfg` shaped. A player
+who clears plugin config to fix a misbehaving mod should not lose it.
 
-Data is what a mod keeps about game content:
-
-- which palette the player picked for one skin
-- a per-mode score history
-- notes attached to a song
-
-Keyed by content, not by the mod. Often not `.cfg` shaped. And a player clearing plugin config to
-fix a misbehaving mod should not lose them.
-
-BepInEx 5 defines nothing for the second one, so `BepInEx\data\` is the AS2 convention.
-
-One shared folder, not a folder per mod. Keeps the game directory clean, and keeps everything worth
-backing up in one place.
+BepInEx 5 has no folder for that, so `BepInEx\data\` is the Audiosurf 2 convention. It is one folder
+shared by every mod, so everything worth backing up is in one place.
 
 ## Naming a data file
 
@@ -38,65 +29,49 @@ backing up in one place.
 string path = AS2Paths.DataFile("skin-settings.json");
 ```
 
-- Name it after the mod, not the data — `skin-settings.json`, not `settings.json`. The folder is shared
-- `DataDir` is made on first use, so write to whatever `DataFile` returns
-- Key data by putting the key inside one file. Do not spell it into the file name
+- Name the file after your mod, not after the data. `skin-settings.json`, not `settings.json`,
+  because the folder is shared
+- `DataDir` is created the first time you use it, so you can write straight to whatever `DataFile`
+  returns
+- Keep per-skin or per-song data inside one file, keyed by the [key](Targets-and-Keys). Do not put
+  the key in the file name
 
-Keys come from [Targets and Keys](Targets-and-Keys).
+## What a file name cannot be
 
-## What a file name may not be
+`DataFile` throws on anything that is not a plain file name. It refuses:
 
-`DataFile` throws on anything but a plain file name. Deliberate, not defensive: the tempting way to
-name a per-skin file is after its storage key, and a storage key is built from a Steam Workshop
-folder name somebody else chose.
+- A directory separator, a drive letter, or a `:` stream qualifier
+- `.` and `..`
+- Control characters, wildcards, and anything else in `Path.GetInvalidFileNameChars`
+- A name that ends in a dot or a space
+- A Windows device name: `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM0` to `COM9`, and
+  `LPT0` to `LPT9`
 
-Refused:
+The device check looks at the part before the first dot, with spaces ignored. So `nul.json`, `NUL`
+and `nul .txt` are refused, and `console.json`, `com.json` and `com10.json` are fine.
 
-- a separator, a drive qualifier, a stream qualifier — `Path.Combine` takes a rooted name whole and
-  throws the data folder away
-- the dot names, `.` and `..`
-- anything in `Path.GetInvalidFileNameChars`
-- a Windows device name — `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM0`–`COM9`, `LPT0`–`LPT9`
-
-The device test uses the part in front of the first dot, spaces stripped. So `nul.json`, `NUL`,
-`nul.` and `nul .txt` are all refused. `console.json`, `com.json` and `com10.json` pass.
-
-### Why the device names matter
-
-Win32 opens the device instead of a file, and it fails silently in both directions.
-`File.WriteAllText` on `BepInEx\data\nul.json` reports success, writes nothing, leaves no file. The
-mod reads back nothing next launch, with no exception anywhere to explain it.
-
-Every other rejection stops a write landing in the wrong place. This one stops a write landing
-nowhere at all.
-
-### How far the rule reaches depends on the build
-
-| Behaviour of | `<dir>\nul` | `<dir>\nul.json` |
-| --- | --- | --- |
-| What Microsoft documents, and Windows 10 | device | device |
-| Windows 11 build 26200 | device | ordinary file |
-
-Checked through `cmd.exe` and `File.WriteAllText` together, so it is Windows and not one runtime.
-.NET Framework refuses a bare `nul` itself with `NotSupportedException`. Mono 2017, which is what
-the game runs, promises nothing of the kind.
-
-The same file name keeps one player's settings and loses another's. That is the argument for
-refusing by name instead of trying the write and reading the result.
+These rules exist because the name is often built from something you do not control, like a
+Steam Workshop folder name. On some Windows builds, a write to `nul.json` reports success and goes
+nowhere, so the player's data just disappears with no error. A name ending in a dot or a space opens
+a different file on Windows than it does under Proton.
 
 ## Moving data from an older location
 
+If your mod used to keep its data somewhere else, move it once on startup:
+
 ```csharp
 AS2Paths.MigrateDataFile(oldPath, "skin-settings.json");
+AS2Paths.RemoveIfEmpty(Path.GetDirectoryName(oldPath));
 ```
 
-- Moves a file a mod used to keep elsewhere into the shared folder, once
-- Does nothing if the destination exists, so it cannot clobber newer data
-- Never throws. A failed migration is a log line, not a broken mod
-- Returns true only when a file actually moved
+- `MigrateDataFile` does nothing if the destination already exists, so it cannot overwrite newer
+  data
+- It never throws. A failed move is a line in the log
+- It returns true only when a file actually moved
 
-`RemoveIfEmpty` drops the old directory afterwards if nothing is left in it.
+`RemoveIfEmpty` deletes the old folder if nothing is left in it, and does nothing otherwise.
 
-## Writing to it
+## Writing the file
 
-`AS2Paths` says where. [AS2Store](AS2Store) says how to put it there without losing it.
+`AS2Paths` tells you where the file goes. [AS2Store](AS2Store) reads and writes it without losing the
+player's data.

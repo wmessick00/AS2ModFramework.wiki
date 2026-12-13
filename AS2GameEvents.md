@@ -1,10 +1,8 @@
 # AS2GameEvents
 
-Twenty-six events bridged off the game's own message bus. What the game is doing, rather than
-what the menus are.
-
-There is no Harmony patch behind any of it. The game already broadcasts these, so the framework
-only listens.
+Twenty-six events for what the game is doing during a ride and in the menus. The game already
+broadcasts these on its own message bus, `Messenger`, so the framework listens and passes them on.
+There is no Harmony patch behind any of them.
 
 ## Subscribing
 
@@ -15,33 +13,32 @@ AS2GameEvents.RideScored += result =>
 AS2GameEvents.LuaSkinError += message => Logger.LogWarning("skin error: " + message);
 ```
 
-Subscribe from `Awake`, on the main thread. The first `+=` is what attaches the framework to the
-broadcast. Each event wires its own bus listener on first subscription and not before.
+Subscribe from `Awake`, on the main thread. The first `+=` on an event is what attaches the
+framework to that message, so nothing is listening until a mod subscribes.
 
-## Three things to know first
+A few things apply to every event on this page:
 
-- **The set is closed.** These 26 are the whole supported surface. There is no API anywhere that
-  takes a message name, so adding one is a change to the framework itself. See
-  [Adding a Hook](Adding-a-Hook)
-- **It is read-only.** A handler is given `SongInfo` and `RideResult`, which are immutable copies
-  of what the game holds, never the game's own objects. A score can be read and cannot be set
-- **Handlers run on the game thread**, in the middle of the game's own broadcast. Keep them cheap
+- The list is fixed. There is no method that takes a message name. If you need a message that is
+  not here, see the end of this page
+- Everything is read-only. The payloads are `SongInfo` and `RideResult`, which are copies of what
+  the game holds. You can read a score, and you cannot change it
+- Handlers run on the game thread, in the middle of the game's own broadcast. Keep them cheap
+- A handler that throws is caught, and the other handlers still run. The first exception is logged
+  in full and the repeats are counted, the same as on [AS2Events](AS2Events)
 
 ## Ride
 
 | Event | Signature | Fires when |
 | --- | --- | --- |
 | `GameplayStarted` | `Action` | A ride began. The highway is built and the player is about to surf |
-| `RideEnded` | `Action` | A ride finished by any route — the song ended, or the player chose End Song or Restart |
+| `RideEnded` | `Action` | A ride finished by any route: the song ended, or the player chose End Song or Restart |
 | `RideScored` | `Action<RideResult>` | A ride was scored |
 | `Paused` | `Action` | The pause menu came up |
 | `Resumed` | `Action` | The player left the pause menu and the ride continues |
 
-`RideEnded` carries no score on purpose. It maps to `EndCleanup`, which fires after the scorecard is
-finalised but before the score is sent. Use `RideScored` for the number.
-
-`RideScored` is the one moment the whole scorecard is valid, so it is the moment to record a ride.
-It does not fire when the player quits a song early.
+Use `RideScored` to record a ride. It is the one point where the whole scorecard is valid, and it
+does not fire when the player quits a song early. `RideEnded` fires just before it and carries no
+score. [RideResult and SongInfo](RideResult-and-SongInfo#when-the-score-exists) has the exact order.
 
 ## Song
 
@@ -52,32 +49,25 @@ It does not fire when the player quits a song early.
 | `SongStarted` | `Action` | The audio began to play |
 | `SongEnded` | `Action` | The audio ran out |
 
-Prefer `RideEnded` over `SongEnded` when you want "the ride is over" rather than "the audio ran
-out".
+If you want to know that the ride is over, use `RideEnded`. `SongEnded` only covers the audio
+running out.
 
 ## Score and tricks
 
 | Event | Signature | Fires when |
 | --- | --- | --- |
-| `ScoreUpdated` | `Action<float>` | The running score changed. **This is the one to use** |
+| `ScoreUpdated` | `Action<float>` | The running score changed. The argument is the new total |
 | `ScoreChanged` | `Action<float, int>` | One of the inputs to scoring changed |
 | `TrickStarted` | `Action<int>` | A trick began. The argument is the game's trick id |
-| `TrickDone` | `Action<int, int>` | A trick completed — the trick id, then the points it earned |
+| `TrickDone` | `Action<int, int>` | A trick completed: the trick id, then the points it earned |
 
-`ScoreUpdated` comes from `ScoreManager.AddPoints`, which computes the new total and broadcasts it,
-so it matches the number on screen. Fires only while a ride is in progress.
+For the score, use `ScoreUpdated`. It comes from `ScoreManager.AddPoints`, so it matches the number
+on screen. It only fires while a ride is in progress.
 
-`ScoreChanged` is almost certainly not what you want:
-
-- The first argument is a change, not a total
-- It is a partial feed. Flyups and TrickHUD broadcast it, `ScoreManager` listens to it, and
-  `ScoreManager` also adds points from `OnTrafficCollected` and `OnAddPoints` without passing
-  through here
-- Adding these up lands well below the real score
-- The second argument is the player number, 1-based
-
-Exposed because it says something the total does not — that a trick or a floater just scored. Not
-because it can be accumulated.
+`ScoreChanged` is generally not what you want. The first argument is a change, not a total, and the
+game adds points from block pickups without going through it, so adding these up comes out well
+below the real score. The second argument is the player number, starting at 1. Use it when you want
+to know that a trick or a floater just scored.
 
 ## Player
 
@@ -86,21 +76,16 @@ because it can be accumulated.
 | `PlayerJumped` | `Action<float>` | The player jumped. The argument is the jump height |
 | `PlayerLanded` | `Action` | The player landed cleanly |
 | `PlayerCrashLanded` | `Action` | The player landed badly |
-| `PlayerLandedWithPoints` | `Action<int, int>` | A jump finished and scored — the points, then the jump number |
+| `PlayerLandedWithPoints` | `Action<int, int>` | A jump finished and scored: the points, then the jump number |
 
 ## Traffic
 
 | Event | Signature | Fires when |
 | --- | --- | --- |
-| `TrafficCollected` | `Action<int, int, Vector3>` | A block was collected — its type, its lane, then its world position |
-| `TrafficMissed` | `Action<int, int, Vector3>` | A block went by uncollected, same three arguments |
+| `TrafficCollected` | `Action<int, int, Vector3>` | A block was collected: its type, its lane, then its world position |
+| `TrafficMissed` | `Action<int, int, Vector3>` | A block went by uncollected, with the same three arguments |
 
-`TrafficCollected` fires once per collected block, which is often. Keep the handler cheap and
-allocate nothing in it.
-
-The `Vector3` is the one Unity type in any payload here, and only because it is a value type. A
-subscriber gets a copy and can write nothing back through it, so it does not weaken the read-only
-rule the way a game object would.
+These fire once per block, which is a lot. Keep the handler cheap and make sure it does not allocate.
 
 ## Lua diagnostics
 
@@ -110,45 +95,40 @@ rule the way a game object would.
 | `LuaModError` | `Action<string>` | A mode script failed |
 | `LuaScriptPrint` | `Action<string>` | A skin or mode script printed text |
 
-`LuaSkinError` is raised from `LuaController.LateUpdate`, so a skin that throws inside its own
-`Update` produces one per frame. Collapse repeats rather than recording each one. Same for
-`LuaModError`.
+The game raises `LuaSkinError` from `LuaController.LateUpdate`, so a skin that throws in its own
+`Update` gives you one error every frame. Collapse the repeats instead of recording each one. The
+same goes for `LuaModError`.
 
-## Shell
+## Menus
 
 | Event | Signature | Fires when |
 | --- | --- | --- |
-| `SkinChanged` | `Action` | The game adopted a different skin |
-| `ModeChanged` | `Action` | The game adopted a different mode |
+| `SkinChanged` | `Action` | The game switched to a different skin |
+| `ModeChanged` | `Action` | The game switched to a different mode |
 | `MusicBrowserOpened` | `Action` | The player went to the browse music screen |
-| `GameShuttingDown` | `Action` | The game is closing down gracefully |
+| `GameShuttingDown` | `Action` | The game is closing normally |
 
-`SkinChanged` is not `AS2Events.SelectionChanged`:
-
-- `SelectionChanged` — fires as the player moves the highlight in the selector
-- `SkinChanged` — fires when the game adopts a skin, including from outside the selector
-
-Neither `SkinChanged` nor `ModeChanged` carries a payload. Read the new value with
+`SkinChanged` fires when the game actually switches skins, including from outside the selector.
+`AS2Events.SelectionChanged` fires every time the player moves the highlight in the selector.
+Neither `SkinChanged` nor `ModeChanged` carries the new value, so read it with
 `AS2Events.CurrentKey`.
 
-`MusicBrowserOpened` fires before the list is built, so it is the moment to refresh anything the
-browse screen reads off disk.
+`MusicBrowserOpened` fires before the list is built, so you can refresh anything the browse screen
+reads from disk.
 
-`GameShuttingDown` is a last chance to flush. Do not rely on it alone — `OnApplicationQuit` and
+`GameShuttingDown` is a good place to save, but do not rely on it alone. `OnApplicationQuit` and
 `OnDestroy` are the ones that always run.
 
-## Where these come from
+## When you need a message that is not here
 
-`MessengerBridge` listens on the game's own `Messenger` and re-raises what it hears. It is
-`internal`, so a mod cannot reach it.
+The bridge behind these events is internal, so you cannot add a message to it from your mod. You
+have two options:
 
-Two consequences.
+- Call `Messenger.AddListener` yourself. The game's class is public
+- Open an issue or a pull request on the [GitHub repository][repo] to add it to the framework. See
+  [Adding a Hook](Adding-a-Hook)
 
-**It attaches lazily.** Each event's `add` accessor calls its own `Ensure...` method, so no bus
-listener is registered until a mod subscribes. A game with no mods pays nothing.
+Unsubscribing does not detach the framework from the game's message. That is expected. With no
+subscribers left, the framework hears the message and passes it to nobody.
 
-**It cannot be extended from outside.** No public API in the game takes a message name, so a mod
-cannot register a new message through the bridge. Two ways round it:
-
-- call `Messenger.AddListener` yourself — the game's class is public
-- add the event to the framework — see [Adding a Hook](Adding-a-Hook)
+[repo]: https://github.com/wmessick00/AS2ModFramework

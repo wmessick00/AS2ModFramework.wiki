@@ -1,6 +1,6 @@
 # Scrolling
 
-A scroll view that several mods can use without breaking each other.
+A scroll view in the game's style that several mods can use without breaking each other.
 
 | Method | Signature |
 | --- | --- |
@@ -8,10 +8,10 @@ A scroll view that several mods can use without breaking each other.
 | `EndScroll` | `static void EndScroll(ref Vector2 scroll)` |
 | `Scrollbar` | `static float Scrollbar(Rect track, float scrollY, float contentHeight)` |
 
-## The pair
+## BeginScroll and EndScroll
 
-`BeginScroll` returns the content rect. Draw inside it with y running from 0, then close with
-`EndScroll`.
+`BeginScroll` returns the content rect. Draw inside it with y starting at 0, then close it with
+`EndScroll`, which also draws the scrollbar.
 
 ```csharp
 private Vector2 _scroll;
@@ -31,44 +31,41 @@ private void DrawPanel(Rect body)
 }
 ```
 
-`Scrollbar` draws the game's own scrollbar on a track you supply, for when you are not using
-`BeginScroll` and want the same look.
+- The mouse wheel works anywhere over the list, and the distance scales with the panel
+- The thumb size shows how much of the list is visible
+- Dragging the thumb keeps it where you grabbed it, and clicking the track jumps to that point
 
-## Every path out needs the EndScroll
+Use `Scrollbar` when you want a standalone track. It also takes wheel input, but only over the
+track itself.
 
-IMGUI keeps one clip stack for the whole process, so `AS2Ui` can hold one scroll view open however
-many mods draw. Each mod draws from its own `OnGUI`, and Unity calls those in a fixed order inside
-one frame.
+Hold `AS2Input.Lock()` while your panel is open, see [Input Lock](Input-Lock). Even with the lock,
+some of the game's lists read the mouse wheel directly in Unity's update loop, so they can still
+scroll behind your panel when the player scrolls yours.
 
-A mod whose `OnGUI` returns between `BeginScroll` and `EndScroll` leaves a view open that nothing
-closes. No exception needed — an early `return` on some branch is enough.
+## Call EndScroll on every path out
+
+There is one scroll view for every mod, because IMGUI keeps one clip stack for the whole game. If
+your `OnGUI` returns between `BeginScroll` and `EndScroll`, the view stays open. You do not need an
+exception for that to happen, an early `return` on one branch is enough.
 
 ```csharp
 Rect content = AS2Ui.BeginScroll(body, ref _scroll, height);
 
 if (_items.Length == 0)
 {
-    AS2Ui.EndScroll(ref _scroll);   // this one is easy to forget
+    AS2Ui.EndScroll(ref _scroll);   // easy to forget on an early return
     return;
 }
 ```
 
-## The view has one owner
+If you leave a view open, the next `BeginScroll` drops it and opens a new view, whether that call
+comes from your mod or another one. So other mods still scroll. The log gets a warning that names
+your assembly, which is generally how you find out.
 
-That used to cost every other mod its scrolling:
+## Rules for one view at a time
 
-- The bookkeeping was one global depth counter
-- A `BeginScroll` arriving while the counter stood was read as nesting, and refused a scroll view of
-  its own
-- The self-heal only ran when the frame number moved on
-- A mod leaking at the top of every frame re-leaked before anybody else could heal it
-
-The view has an owner now — the calling assembly, which `BeginScroll` reads with
-`Assembly.GetCallingAssembly()`.
-
-- A `BeginScroll` from a different assembly can only mean the owner never closed its view. The
-  owner's turn is dropped, a warning names the owner, and the new caller gets a real scroll view
-- An `EndScroll` from a mod that does not hold the view is ignored
-
-A mod can now break only its own scrolling. The warning naming the owner is how you find out which
-mod is leaking, including when it is not yours.
+- A scroll turn lasts one `OnGUI` call. A later `OnGUI` call can open its own view, even from the
+  same mod and inside the same Unity event
+- Inside one `OnGUI` call, the views do not nest. A second `BeginScroll` from your mod is refused
+  with a warning, and its `EndScroll` leaves your outer view open
+- An `EndScroll` from another mod, or from a later `OnGUI` call, cannot close your view

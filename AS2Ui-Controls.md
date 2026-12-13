@@ -1,22 +1,23 @@
 # AS2Ui Controls
 
-IMGUI drawing helpers in the game's own style, so a mod panel does not look bolted on.
+IMGUI drawing helpers that match the game's own settings dialog, so a mod panel looks like part of
+the game.
 
-Every method here draws from an explicit `Rect`. None of it uses `GUILayout`, which sidesteps a
-whole class of IMGUI bug — see the last section.
+Every method here draws into a `Rect` you pass in. None of it uses `GUILayout`, see the last section
+for why that matters.
 
-Needs `UnityEngine.IMGUIModule` and `UnityEngine.TextRenderingModule` referenced — see
-[Your First Plugin](Your-First-Plugin).
+You need `UnityEngine.IMGUIModule` and `UnityEngine.TextRenderingModule` referenced, see
+[Your First Plugin](Your-First-Plugin#other-references).
 
 ## Scale and frame
 
-Everything scales off one unit so a panel matches the game at any resolution.
+Everything scales off one unit, so a panel matches the game at any resolution.
 
 | Member | Type | What it is |
 | --- | --- | --- |
 | `Unit` | `float` | The scale factor. Multiply every fixed size by it |
 | `DialogRect` | `Rect` | Where the game's settings dialog sits |
-| `EntryButtonRect` | `Rect` | The one spot the settings dialog leaves free for a mod button |
+| `EntryButtonRect` | `Rect` | The one free spot in the settings dialog. The [Mod Menu](Mod-Menu) button uses it |
 | `FullScreen` | `Rect` | The whole screen, for a backdrop |
 | `FooterHeight` | `float` | Height the footer row needs |
 | `SettingsDialogOpen` | `bool` | Whether the game's own settings dialog is on screen |
@@ -34,9 +35,11 @@ Everything scales off one unit so a panel matches the game at any resolution.
 | `RowRects` | `static void RowRects(Rect row, out Rect label, out Rect control, out Rect value)` |
 | `RowsHeight` | `static float RowsHeight(int rows)` |
 
-`Header` draws the title and returns the height it used, which is what `BodyRect` wants next.
+`Header` draws the title and returns the height it used, which is what `BodyRect` takes next.
 
 ```csharp
+AS2Ui.EnsureStyles();
+
 Rect dialog = AS2Ui.DialogRect;
 AS2Ui.Fill(AS2Ui.FullScreen, AS2Ui.Backdrop);
 AS2Ui.Panel(dialog);
@@ -59,18 +62,20 @@ if (AS2Ui.Button(AS2Ui.FooterButtonRect(dialog, 200f, true), "Close"))
 | `Toggle` | `static bool Toggle(Rect r, bool value)` | The new value |
 | `Slider` | `static float Slider(Rect r, float value, float min, float max)` | The new value |
 
-The three `*Row` methods are the ones to reach for. Each draws a full settings row, laid out the way
-the game lays its own out — label on the left, control in the middle, value on the right.
+Generally you want the three `*Row` methods. Each one draws a full settings row the way the game
+lays its own out: label on the left, control in the middle, value on the right.
 
-`Toggle` and `Slider` are the bare controls, for when you are placing them yourself.
+`Toggle` and `Slider` are the bare controls, for when you place them yourself.
 
 ```csharp
 for (int i = 0; i < settings.Length; i++)
 {
-    Rect row = AS2Ui.Row(content, i);
+    Rect row = AS2Ui.Row(body, i);
     settings[i].Enabled = AS2Ui.ToggleRow(row, settings[i].Name, settings[i].Enabled);
 }
 ```
+
+For a list longer than the panel, put the rows inside a scroll view, see [Scrolling](Scrolling).
 
 ## Drawing and text
 
@@ -81,18 +86,22 @@ for (int i = 0; i < settings.Length; i++)
 | `EnsureStyles` | `static void EnsureStyles()` |
 | `LineHeight` | `static float LineHeight(GUIStyle style, float width)` |
 | `TextHeight` | `static float TextHeight(GUIStyle style, string text, float width)` |
+| `LineHeightOf` | `static float LineHeightOf(GUIStyle style, float fallback)` |
 
-Call `EnsureStyles` once at the top of `OnGUI`, before you touch a style. The styles are built from
-the game's own font and cannot exist before Unity is up.
+Call `EnsureStyles` at the top of every `OnGUI`, before you use a style. Unity only lets you build a
+`GUIStyle` inside `OnGUI`, and the styles are rebuilt when the player changes resolution, so the
+font size stays in step with everything else.
 
-Size a text block from `LineHeight` or `TextHeight`, not from a fixed offset. A font size rounded to
-whole pixels will not scale exactly with the row at some resolution, and a description lands on top
-of a title when it does not.
+Size a block of text with `LineHeight` or `TextHeight` instead of a fixed number. A font size rounds
+to whole pixels, so at some resolutions a fixed offset puts the description on top of the title.
+
+`LineHeightOf` gives you a style's line height, or `fallback` when that style has not been built
+yet. Use it when you measure a style outside of drawing with it.
 
 ## Styles
 
-`Label`, `LabelRight`, `LabelCentre`, `Value`, `Title`, `Dim`, `DimWrap`. All `GUIStyle`, all
-read-only, all valid after `EnsureStyles`.
+`Label`, `LabelRight`, `LabelCentre`, `Value`, `Title`, `Dim`, `DimWrap`. All of them are
+`GUIStyle`, all read-only, and all valid after `EnsureStyles`.
 
 ## Colors
 
@@ -109,13 +118,13 @@ read-only, all valid after `EnsureStyles`.
 | `ButtonBgHover` | `0.45, 0.45, 0.45, 1` |
 | `ButtonBgDisabled` | `0.20, 0.20, 0.20, 1` |
 
-The game's own dialog chrome. Use them rather than picking your own, so two mods' panels do not
-disagree about what the game looks like.
+These are the colors of the game's own dialog. Use them instead of your own, so every mod's panel
+looks the same.
 
 ## Design-space constants
 
-The numbers were measured off the real settings dialog at 2560x1440, and they are expressed in that
-design space. `Unit` scales them to whatever the player is actually running.
+The numbers were measured off the real settings dialog at 2560x1440, and they are in that design
+space. `Unit` scales them to the player's resolution.
 
 | Constant | Value | What it measures |
 | --- | --- | --- |
@@ -140,30 +149,25 @@ design space. `Unit` scales them to whatever the player is actually running.
 | `SliderHandleWidth` | 15 | Slider handle |
 | `SliderHandleHeight` | 44 | Slider handle |
 
-**Use `RowRects`, `Header`, `BodyRect` and `FooterButtonRect` rather than these numbers directly.**
+Use `RowRects`, `Header`, `BodyRect` and `FooterButtonRect` instead of these numbers where you can.
+The constants are public for layouts the helpers do not cover.
 
-They were prose in a document before they were code, and every mod that wanted a vanilla-looking row
-copied them out of that table into its own drifting set of constants.
+`AS2UiGeometry` holds the same numbers and the arithmetic `AS2Ui` lays out from, with no Unity types
+in it. You can call it from code that does not run inside the game, such as your own tests.
 
-Public so a mod doing something unusual is not stuck. Not because reaching for them is the normal
-path.
+[The Settings Dialog](The-Settings-Dialog) has where the measurements came from.
 
-Where the measurements came from: [The Settings Dialog](The-Settings-Dialog).
+## Change what you draw on Layout, not on click
 
-## Apply a change on Layout, never on click
+IMGUI builds its layout on `EventType.Layout`, then replays that structure for the input and Repaint
+events of the same frame. If you open or close a panel the moment a button reports a click, the
+number of layout groups changes partway through the frame, and Unity throws
+`GUILayout: Mismatched LayoutGroup`.
 
-IMGUI builds its layout on `EventType.Layout` and replays that structure for the input and Repaint
-events of the same frame.
+You can avoid that in two ways:
 
-- Open or close a panel the instant a button reports a click
-- How many layout groups exist changes
-- Repaint replays a structure that no longer matches
-- Unity throws `GUILayout: Mismatched LayoutGroup`
+- Queue the change and apply it on the next Layout event
+- Draw from explicit rects and do not use `GUILayout` at all
 
-Two ways out:
-
-- queue the change and apply it on the next Layout event
-- draw from explicit rects and do not use `GUILayout` at all
-
-Everything on this page takes the second route. You need explicit rects anyway to line your columns
-up with the game's, and it removes the need to queue anything.
+Everything on this page uses explicit rects, so if you stay with these helpers you do not need to
+queue anything.

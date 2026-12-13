@@ -6,6 +6,7 @@
 - [Installing](Installing)
 - [Your First Plugin](Your-First-Plugin)
 - [Deploying and Logs](Deploying-and-Logs)
+- [Distributing a Mod](Distributing-a-Mod)
 
 **Events**
 - [AS2Events](AS2Events)
@@ -27,7 +28,4 @@
 - [The Loading Chain](The-Loading-Chain)
 - [Lua States](Lua-States)
 - [The Settings Dialog](The-Settings-Dialog)
-
-**Contributing**
 - [Adding a Hook](Adding-a-Hook)
-- [Distributing a Mod](Distributing-a-Mod)
